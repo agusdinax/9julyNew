@@ -1,0 +1,12 @@
+{
+  "name": "@9julio/ui",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": "./src/index.tsx",
+  "peerDependencies": {
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "@mui/material": "^7.2.0"
+  }
+}

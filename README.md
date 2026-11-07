@@ -1,0 +1,164 @@
+# 9 de Julio · Panadería y confitería
+
+Base fullstack modular inspirada en la estructura de [pepes-napoli](https://github.com/DamborianaIvan/pepes-napoli). Implementación nueva, orientada a panadería y operación de mostrador. Mantiene React 19, TypeScript, Vite, Material UI, Node.js ESM, Express 5, MongoDB, Mongoose, JWT y bcrypt. Logo provisto por el comercio y color `#8B013F`. Ilustraciones SVG propias; no son fotografías de productos reales.
+
+## Aplicaciones
+
+| Carpeta        | Responsabilidad                                                    | Desarrollo                       |
+| -------------- | ------------------------------------------------------------------ | -------------------------------- |
+| `frontend/`    | Web pública, catálogo, pedido para retiro y consultas              | http://localhost:5173            |
+| `panel/`       | Caja, listado de precios, pedidos, contenido, usuarios y auditoría | http://localhost:5174            |
+| `backend/`     | API y reglas de negocio, persistencia y permisos                   | http://127.0.0.1:5000/api/health |
+| `packages/ui/` | Tema MUI, tipos, cliente HTTP, formato monetario y componentes     | Compartido                       |
+
+## Inicio local
+
+Para explorar primero con **datos temporales**, sin configurar credenciales ni Docker:
+
+```powershell
+npm install
+npm run demo
+```
+
+Web: http://localhost:5173 · Panel: http://localhost:5174. Cuenta exclusiva de demo: `preview@9julio.local` / `Preview-only-9Julio!`. La demo utiliza una base aislada y pierde sus datos al detenerse; no usarla para ventas reales. La primera ejecución descarga MongoDB. No ejecutarla junto con `npm run dev` porque usa los mismos puertos. Para conservar datos, seguir la instalación de abajo.
+
+Requisitos: Node **22.12 o superior**, npm y MongoDB con **replica set**. Mongo standalone no soporta las transacciones necesarias para caja. Ejecutar comandos desde la raíz salvo indicación.
+
+```powershell
+npm install
+Copy-Item backend/.env.example backend/.env
+```
+
+Editar `backend/.env`:
+
+- `JWT_SECRET`: secreto aleatorio de al menos 32 caracteres. Generar: `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`.
+- `ADMIN_EMAIL`: email del administrador inicial.
+- `ADMIN_PASSWORD`: contraseña propia de 12 caracteres mínimo y 72 bytes UTF-8 máximo.
+- `MONGODB_URI`: conexión local incluida en el ejemplo o un replica set/Atlas dedicado.
+
+Iniciar MongoDB con **una** de estas opciones:
+
+```powershell
+# Opción A: Docker Desktop abierto. Volumen persistente, puerto solo loopback.
+docker compose up -d --wait
+
+# Opción B: sin Docker. Terminal separada, mantener abierta.
+node scripts/dev-database.mjs
+```
+
+La opción B descarga un ejecutable oficial MongoDB en el primer uso y conserva datos en `.local/mongo`. Es una herramienta de desarrollo, no un servicio de producción. No ejecutar ambas opciones a la vez en el puerto 27017.
+
+```powershell
+npm run seed
+npm run dev
+```
+
+Abrir la web en http://localhost:5173 y el panel en http://localhost:5174. Usar el administrador configurado. `seed` no sobrescribe usuarios, precios ni contenido existentes. Incluye seis productos de ejemplo: **reemplazar precios y datos antes de operar**. Eliminar `ADMIN_PASSWORD` del entorno luego de crear el administrador.
+
+Las interfaces usan `/api` con proxy Vite local; no contienen credenciales ni URLs de bases de datos. El vínculo «Ver sitio web» se configura con `VITE_STOREFRONT_URL` en `panel/.env`; por defecto en desarrollo usa el mismo host desde el que se abrió el panel y el puerto 5173.
+
+## Circuitos disponibles
+
+### Acceso desde la red local
+
+Con `backend/.env` configurado y la base inicializada, ejecutar desde la raíz:
+
+```powershell
+npm run dev:lan
+```
+
+Este comando publica web/panel en las interfaces de red, muestra las URLs y permite sus orígenes explícitos en la API. Detecta la IP al iniciar; si cambia, reiniciar el comando. La API permanece en loopback y las interfaces la consumen mediante `/api`. El enlace «Ver sitio web» utiliza el mismo host del panel en desarrollo.
+
+Los dispositivos deben estar en la misma red y el firewall de Windows debe permitir TCP 5173/5174 para la red privada. No abrir estos puertos en el router a Internet. Es un servidor de desarrollo HTTP; para uso productivo seguir las instrucciones de HTTPS en `docs/SEGURIDAD.md`. Atlas requiere que la IP pública de esta computadora esté autorizada en Network Access; los otros dispositivos no conectan directamente a MongoDB.
+
+1. **Precios:** ADMIN crea/edita nombre, descripción, categoría, unidad (unidad/docena/kg), precio, destacado y disponibilidad. MOSTRADOR consulta e imprime el listado. Ocultar no borra las ventas históricas.
+2. **Caja:** abrir con fondo inicial → cargar productos y cantidades → seleccionar efectivo/tarjeta/transferencia → confirmar pago recibido → cierre con efectivo contado y observaciones. Una caja abierta por comercio; la puede operar cualquier persona de Mostrador o ADMIN, aunque la haya abierto otra persona. Turno puede cruzar medianoche: conserva fecha comercial de apertura en zona Argentina. Se admiten varios turnos en un día.
+3. **Pedido web:** el cliente envía una solicitud con teléfono; aparece en panel. Confirmar → listo → cobrar con caja abierta → entregado. Cobrar una solicitud respeta su cotización histórica. No hay pago automático ni promesa de stock. Pedidos cobrados no se cancelan.
+4. **Consultas:** formulario público → listado interno → contacto manual → marcar resuelta. WhatsApp es un enlace opcional: no envía mensajes automáticamente.
+5. **Contenido:** título, descripción, aviso, dirección, horarios y contacto desde «Mi sitio web». Campos de contacto vacíos se ocultan.
+6. **Equipo:** cuentas individuales ADMIN/MOSTRADOR; desactivar corta el acceso en la siguiente solicitud, aun con JWT vigente. La auditoría registra cambios y operaciones sensibles junto con responsable.
+
+## Comprobaciones
+
+```powershell
+npm test
+npm run build
+# Ambas:
+npm run check
+```
+
+Las pruebas de integración usan MongoDB real temporal en replica set, descargado por `mongodb-memory-server`. No tocan la base del comercio. Requieren acceso de red inicial y permiso para ejecutar el binario. GitHub Actions corre pruebas y compilación en cada push/PR. `package-lock.json` fija las dependencias; usar `npm ci` en CI/despliegue.
+
+Ver [contrato API](docs/API.md), [arquitectura](docs/ARQUITECTURA.md) y [seguridad/despliegue](docs/SEGURIDAD.md).
+
+Evidencia de comprobación inicial: [validación](docs/VALIDACION.md), [captura web](docs/capturas/web.jpg) y [captura del panel](docs/capturas/panel.jpg).
+
+## Límites de esta base
+
+Una sucursal y caja física; ARS; pedidos para retiro; un medio de pago por venta. No incluye facturación fiscal/ARCA, control de stock, pagos online, devoluciones/anulaciones de ventas, descuentos, retiros de caja, notificaciones automáticas ni contabilidad. Las ventas del turno abierto pueden editarse desde Mostrador o Administración con auditoría; una caja cerrada no admite cambios. Listados acotados documentados en API; agregar paginación para mayores volúmenes.
+
+La configuración local no es un despliegue productivo. No se publicó ni se conectó a datos reales del comercio.
+
+## Operación de Mostrador
+
+El equipo de Mostrador comparte la misma caja, incluso si la abrió otra persona. Ve estado, productos/precios y pedidos pendientes del día; puede cobrar, operar pedidos, registrar gastos y cerrar con conteo ciego. Totales, arqueo calculado, historial de cierres y listado de gastos son exclusivos de administración.
+
+Registrar gasto permite distinguir gasto diario, pago a proveedor u otro, con monto, descripción y medio de pago. Los gastos en efectivo se restan del esperado; administración consulta los registros de cajas abiertas y cerradas. Las cuentas anteriores de Caja se renombran automáticamente sin cambiar contraseñas.
+
+### Pedidos por sector
+
+Administración puede crear cuentas de Cocina, Cuadra, Pastelería y Sandwichería desde Equipo.
+Estos perfiles solo acceden a «Pedidos por sector», con creación, edición, aceptación,
+marcado como listo, finalización y retiro de pedidos de su propio sector. Mostrador y
+Administración pueden operar los cuatro sectores. Cocina requiere nombre del cliente;
+todos los sectores admiten producto o menú, cantidad y descripción libre.
+Los pedidos finalizados o retirados permanecen en Historial, con sus movimientos y responsables.
+Son pedidos de producción independientes de los pedidos web y no requieren cobro para finalizar.
+
+Contrato: GET /api/production-orders admite sector, view=active|history y page (50 por página).
+POST /api/production-orders y PATCH /api/production-orders/:id reciben sector,
+customerName, product, description y quantity. El sector no puede cambiarse al editar.
+PATCH /api/production-orders/:id/status recibe status: CONFIRMED, READY, COMPLETED o CANCELLED.
+Un pedido comienza PENDING; puede aceptarse o marcarse listo, y finalizarse desde READY.
+CANCELLED retira cualquier pedido activo. Los pedidos cerrados no se editan ni reabren.
+La API valida el sector de la sesión y bloquea el resto de las rutas privadas para estos perfiles.
+
+Los pedidos de producción admiten `scheduledDate` (YYYY-MM-DD o null para sin fecha).
+Al crear sin ese campo se asigna el día actual del comercio; al editar sin enviarlo
+se conserva su fecha. Los pedidos anteriores permanecen sin fecha hasta programarlos.
+GET /api/production-orders admite además scheduledDate para filtrar un día concreto.
+GET /api/production-orders/summary devuelve date y sectors con pending (todos los
+activos), current (activos programados para hoy, incluidos en pending) y completed
+(total histórico finalizado). No cuenta cancelados; calcula sobre toda la colección,
+independientemente de filtros o paginación, respetando el sector del usuario.
+Las fechas de calendario se guardan sin conversión horaria; hoy usa la zona del comercio.
+
+### Pedidos a proveedores
+
+Todos los perfiles disponen de la sección Pedidos a proveedores. Los perfiles de
+producción crean y editan solicitudes pendientes de su sector; Mostrador y Administración
+pueden cargar para cualquier sector, consultar el consolidado y gestionar estados.
+También existen sectores solicitantes Mostrador y Administración para sus necesidades.
+Cada solicitud contiene proveedor (opcional), producto, cantidad, unidad, descripción y
+prioridad Normal (0), Necesario (1) o Urgente (2). Los listados priorizan urgentes.
+Estados: PENDING (por pedir), ORDERED (pedido al proveedor, activo), COMPLETED
+(recibido/realizado) y CANCELLED. Solo Mostrador/Administración cambian estados:
+PENDING → ORDERED → COMPLETED, o cancelación desde PENDING/ORDERED. Solo se editan
+solicitudes PENDING, sin cambiar su sector. Los movimientos conservan fecha y responsable.
+
+GET /api/supplier-orders acepta sector, status=OPEN|PENDING|ORDERED|COMPLETED|CANCELLED,
+priority=0|1|2 y page. Devuelve items y total, 50 por página. OPEN incluye PENDING y ORDERED.
+GET /api/supplier-orders/summary devuelve totals y sectors: pending, active (ORDERED),
+urgent (prioridad 2 en pendientes/activos) y completed; cuenta todos los registros,
+independientemente de filtros y paginación y respetando el sector de la sesión.
+POST /api/supplier-orders y PATCH /api/supplier-orders/:id reciben sector, supplier,
+product, quantity, unit, description y priority. PATCH /api/supplier-orders/:id/status
+recibe status. Todas las escrituras requieren sesión, origen permitido y CSRF.
+Marcar como pedido registra una compra gestionada por el personal; no envía mensajes
+ni realiza compras automáticamente al proveedor.
+
+### Fotos del catálogo
+
+En Productos y precios, Administración puede agregar hasta seis fotos al crear o editar un producto, elegir la portada y quitar fotos. Se comprimen antes de subirlas y se validan nuevamente en el servidor: WebP, lado máximo de 1200 px y hasta 250 KB por imagen. MongoDB conserva los binarios en ProductImage, separados de los listados; las copias de seguridad deben incluir esta colección. El catálogo muestra un carrusel con carga diferida y caché. Las imágenes nuevas no se guardan hasta confirmar Guardar producto.
+
+El listado permite combinar búsqueda por nombre, categoría y estado (activos/inactivos), ajustar precios, activar/desactivar y eliminar con confirmación. La eliminación conserva ventas y pedidos históricos y retira las fotos. Mostrador puede consultar, filtrar e imprimir; las modificaciones son exclusivas de Administración.

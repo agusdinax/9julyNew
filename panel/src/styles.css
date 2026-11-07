@@ -1,0 +1,222 @@
+.report-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+.report-filters .MuiTextField-root {
+  min-width: 165px;
+  flex: 1;
+}
+.report-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+.report-metrics h2 {
+  font-size: 1.5rem;
+  overflow-wrap: anywhere;
+}
+.report-grid {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 20px;
+}
+.report-bars {
+  display: grid;
+  gap: 16px;
+  margin: 20px 0;
+}
+.report-bar > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  gap: 15px;
+  font-size: 0.9rem;
+  margin-bottom: 6px;
+}
+.bar-track {
+  height: 10px;
+  background: #f0e6eb;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.bar-track > div {
+  height: 100%;
+  background: #8b013f;
+  border-radius: 6px;
+}
+.report-chart-scroll {
+  max-height: 550px;
+  overflow: auto;
+  padding-right: 8px;
+}
+.report-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 20px;
+  flex-wrap: wrap;
+}
+@media (max-width: 1000px) {
+  .report-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .report-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 550px) {
+  .report-metrics {
+    grid-template-columns: 1fr;
+  }
+}
+.reports-page {
+  min-width: 0;
+}
+.reports-page > .surface,
+.reports-page .report-grid > .surface {
+  padding: 24px;
+}
+.reports-page .surface-heading {
+  padding: 0;
+  margin-bottom: 20px;
+  align-items: flex-start;
+}
+.reports-page .surface-heading .muted {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+}
+.reports-page .report-filters {
+  gap: 12px;
+}
+.reports-page .report-filters .MuiTextField-root {
+  flex: 0 1 180px;
+  min-width: 150px;
+}
+.reports-page .report-filter-card > p {
+  font-size: 12px;
+  margin: 16px 0 0;
+}
+.report-tabs {
+  border-bottom: 1px solid #e8e1e4;
+  margin: 0 0 24px;
+}
+.reports-page .report-metrics {
+  margin-bottom: 18px;
+}
+.reports-page .stat-card {
+  padding: 22px;
+  background: #fff;
+  border: 1px solid #e8e1e4;
+  border-radius: 11px;
+  min-width: 0;
+}
+.reports-page .stat-card small {
+  color: #8e7a84;
+  font-size: 12px;
+}
+.reports-page .stat-card h2 {
+  color: #4a2938;
+  font-size: clamp(20px, 2vw, 28px);
+  font-weight: 650;
+  letter-spacing: -0.7px;
+  margin: 12px 0 0;
+}
+.reports-page > .muted {
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 0 0 24px;
+}
+.reports-page .report-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  align-items: start;
+}
+.reports-page .report-grid > .surface {
+  margin-bottom: 0;
+  min-width: 0;
+}
+.reports-page .report-grid .muted {
+  font-size: 12px;
+  line-height: 1.5;
+}
+.reports-page .report-chart-scroll {
+  max-height: 320px;
+}
+.reports-page .report-bars {
+  margin: 20px 0 0;
+}
+.reports-page .report-bar > div:first-child {
+  font-size: 13px;
+  align-items: baseline;
+}
+.reports-page .report-bar span {
+  overflow-wrap: anywhere;
+}
+.reports-page .report-bar strong {
+  white-space: nowrap;
+  font-weight: 600;
+}
+.reports-page .report-pagination {
+  border-top: 1px solid #eee5e9;
+  padding-top: 16px;
+  font-size: 12px;
+  color: #8e7a84;
+}
+.reports-page .report-table-card > h2 {
+  margin-bottom: 20px;
+}
+.reports-page .report-table-card td {
+  max-width: 360px;
+  white-space: normal;
+  min-width: 110px;
+}
+.reports-page .report-table-card .table-scroll {
+  margin: 0 -24px;
+}
+.reports-page .report-table-card th {
+  background: #faf7f8;
+}
+.reports-page .report-filters + p {
+  font-size: 12px;
+}
+.reports-page .surface > h3 {
+  font-size: 15px;
+  margin-top: 28px;
+}
+@media (max-width: 1100px) {
+  .reports-page .report-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 800px) {
+  .reports-page .report-grid {
+    grid-template-columns: 1fr;
+  }
+  .reports-page .report-filters .MuiTextField-root {
+    flex: 1 1 160px;
+  }
+}
+@media (max-width: 550px) {
+  .reports-page > .surface,
+  .reports-page .report-grid > .surface {
+    padding: 18px;
+  }
+  .reports-page .report-table-card .table-scroll {
+    margin: 0 -18px;
+  }
+  .reports-page .report-metrics {
+    gap: 10px;
+  }
+  .reports-page .stat-card {
+    padding: 16px;
+  }
+  .reports-page .stat-card h2 {
+    font-size: 20px;
+  }
+  .reports-page .surface-heading {
+    flex-direction: column;
+  }
+}
