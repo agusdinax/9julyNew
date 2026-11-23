@@ -1,3 +1,4 @@
+import { useTimedNotice } from './useTimedNotice';
 import { useState } from 'react';
 import { Alert, Button, TextField } from '@mui/material';
 import { api, PageTitle, ResourceState, useResource, type StoreSettings } from '@9julio/ui';
@@ -5,7 +6,7 @@ export default function SettingsPage() {
   const resource = useResource<StoreSettings>('/settings');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
+  const [success, setSuccess] = useTimedNotice<string>('');
   async function save(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);

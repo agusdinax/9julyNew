@@ -32,8 +32,9 @@ Copy-Item backend/.env.example backend/.env
 Editar `backend/.env`:
 
 - `JWT_SECRET`: secreto aleatorio de al menos 32 caracteres. Generar: `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`.
-- `ADMIN_EMAIL`: email del administrador inicial.
-- `ADMIN_PASSWORD`: contraseña propia de 12 caracteres mínimo y 72 bytes UTF-8 máximo.
+- `ADMIN_USERNAME`: alias del administrador inicial (por defecto `admin`).
+- `ADMIN_EMAIL`: email opcional del administrador inicial.
+- `ADMIN_PASSWORD`: contraseña propia de 4 caracteres mínimo y 72 bytes UTF-8 máximo.
 - `MONGODB_URI`: conexión local incluida en el ejemplo o un replica set/Atlas dedicado.
 
 Iniciar MongoDB con **una** de estas opciones:
@@ -80,6 +81,14 @@ Los dispositivos deben estar en la misma red y el firewall de Windows debe permi
 
 ## Comprobaciones
 
+### Menú del día
+
+Administración, Mostrador y Cocina disponen de **Menú del día** en el panel. Elegir una fecha selecciona su semana (lunes a sábado). Se pueden editar sándwiches, calórico y light por día, marcar feriados/sin servicio y completar opciones vegetarianas, ensaladas y observaciones públicas.
+
+**Guardar menú** conserva la planificación. Al marcar **Publicar esta semana en la web**, el guardado la hace visible cuando esa semana sea la vigente. Desmarcar y guardar la vuelve a ocultar. La web destaca el día actual y consulta las actualizaciones cada minuto o al recuperar el foco. Las semanas futuras y anteriores se conservan por separado.
+
+**Descargar PDF** entrega la última versión guardada, en A4 horizontal con logo y grilla semanal; guardar primero si hay cambios pendientes. Las ediciones simultáneas se rechazan con un aviso para recargar, evitando sobrescribir el trabajo de otra persona. La sección planifica platos; los pedidos individuales de clientes siguen en su circuito existente.
+
 ```powershell
 npm test
 npm run build
@@ -101,7 +110,9 @@ La configuración local no es un despliegue productivo. No se publicó ni se con
 
 ## Operación de Mostrador
 
-El equipo de Mostrador comparte la misma caja, incluso si la abrió otra persona. Ve estado, productos/precios y pedidos pendientes del día; puede cobrar, operar pedidos, registrar gastos y cerrar con conteo ciego. Totales, arqueo calculado, historial de cierres y listado de gastos son exclusivos de administración.
+Al terminar un cobro en Caja o en Pedidos, se ofrece **Imprimir ticket**. El comprobante no fiscal incluye los datos públicos del negocio configurados en «Mi sitio web», identificación y fecha de la venta, productos, cantidades, precios, subtotales, total y medio de pago. Administración también puede reimprimir desde las ventas del turno. Se abre el diálogo de impresión del navegador; cancelar o repetir la impresión no registra otro cobro. El formato compacto está pensado para papel de 80 mm (seleccionar el papel de la impresora y desactivar encabezados y pies del navegador). No reemplaza una factura.
+
+El equipo de Mostrador comparte la misma caja, incluso si la abrió otra persona. Ve estado, productos/precios y pedidos pendientes del día; puede cobrar, operar pedidos, registrar gastos y cerrar con conteo ciego. Durante el turno, los totales y el arqueo calculado son exclusivos de administración. Al confirmar el cierre, quien lo realiza recibe el comprobante completo para imprimir. El historial de cierres sigue siendo exclusivo de administración.
 
 Registrar gasto permite distinguir gasto diario, pago a proveedor u otro, con monto, descripción y medio de pago. Los gastos en efectivo se restan del esperado; administración consulta los registros de cajas abiertas y cerradas. Las cuentas anteriores de Caja se renombran automáticamente sin cambiar contraseñas.
 
@@ -162,3 +173,11 @@ ni realiza compras automáticamente al proveedor.
 En Productos y precios, Administración puede agregar hasta seis fotos al crear o editar un producto, elegir la portada y quitar fotos. Se comprimen antes de subirlas y se validan nuevamente en el servidor: WebP, lado máximo de 1200 px y hasta 250 KB por imagen. MongoDB conserva los binarios en ProductImage, separados de los listados; las copias de seguridad deben incluir esta colección. El catálogo muestra un carrusel con carga diferida y caché. Las imágenes nuevas no se guardan hasta confirmar Guardar producto.
 
 El listado permite combinar búsqueda por nombre, categoría y estado (activos/inactivos), ajustar precios, activar/desactivar y eliminar con confirmación. La eliminación conserva ventas y pedidos históricos y retira las fotos. Mostrador puede consultar, filtrar e imprimir; las modificaciones son exclusivas de Administración.
+
+En Tu equipo se puede crear una cuenta con alias y email opcional, o usar Editar acceso para asignar un alias a una cuenta existente. Las cuentas anteriores conservan el ingreso por email hasta que se les asigne un alias. El login acepta ambos, sin distinguir mayúsculas.
+
+### Ticket de cierre de caja
+
+Al confirmar el cierre se abre la impresión de un comprobante interno  fecha comercial, apertura y cierre con hora, responsable, total vendido, número de ventas, medios de pago, productos más vendidos y cantidades (por unidad de medida, incluyendo empates), gastos y arqueo completo. Las ventas libres suman al total pero no compiten como productos. El resumen corresponde a la caja que se cierra, incluso si el turno cruza medianoche; no acumula otros turnos del mismo día.
+
+Seleccionar papel, escala 100 % y desactivar encabezados y pies del navegador. Si se bloquea o cancela la impresión, usar Reimprimir ticket; el cierre ya quedó guardado. Administración puede reimprimir nuevos cierres desde el historial. El comprobante conserva los valores del momento del cierre, aunque luego se registren ajustes administrativos. Los cierres anteriores a esta función no tienen comprobante guardado.

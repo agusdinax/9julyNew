@@ -76,7 +76,7 @@ export const serveImage = (publicAccess) => async (req, res) => {
     _id: req.params.id,
     images: req.params.imageId,
     deleted: { $ne: true },
-    ...(publicAccess ? { active: true } : {}),
+    ...(publicAccess ? { active: true, webVisible: { $ne: false } } : {}),
   });
   if (!product) throw new HttpError(404, 'Imagen inexistente');
   const image = await ProductImage.findOne({

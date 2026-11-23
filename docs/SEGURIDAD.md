@@ -4,7 +4,7 @@
 
 - JWT HS256 de ocho horas con issuer/audience. Cookie HttpOnly, SameSite=Strict, Secure en producción. No se usa localStorage para tokens.
 - Validación del usuario activo/rol desde MongoDB en cada solicitud privada. Registro público inexistente; administrador inicial por comando local.
-- Contraseñas bcrypt costo 12; no se devuelven hashes. Usuarios nuevos con mínimo 12 caracteres, máximo 72 bytes.
+- Contraseñas bcrypt costo 12; no se devuelven hashes. Usuarios nuevos con mínimo 4 caracteres, máximo 72 bytes.
 - CSRF HMAC ligado a la cookie y comprobación de Origin en todas las mutaciones, incluido login. Orígenes explícitos configurados por entorno; CORS con credenciales.
 - Límites de tasa global/login/formularios y JSON 64 KiB. Zod strict rechaza campos extra y objetos donde se esperan IDs o valores primitivos. Sin uso de filtros Mongo suministrados por clientes.
 - Helmet, sin `X-Powered-By`, respuestas privadas sin caché, errores 5xx sanitizados y requestId. Sin log de contraseñas, cookies o datos de clientes.

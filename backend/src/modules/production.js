@@ -2,7 +2,7 @@ import { Router } from 'express';
 import mongoose from 'mongoose';
 import { z } from 'zod';
 import { ProductionOrder } from '../models.js';
-import { sectors } from '../permissions.js';
+import { sectors, userZones } from '../permissions.js';
 import { text, id, HttpError, audit } from '../lib.js';
 
 const dateSchema = z
@@ -35,9 +35,9 @@ const transitions = {
 };
 export function productionRoutes(config) {
   const router = Router();
-  const scope = (req) => (sectors.includes(req.user.role) ? { sector: req.user.role } : {});
+  const scope = (req) => ({ sector: { $in: userZones(req.user) } });
   const authorize = (req, sector) => {
-    if (sectors.includes(req.user.role) && req.user.role !== sector)
+    if (!userZones(req.user).includes(sector))
       throw new HttpError(403, 'Solo podés administrar pedidos de tu sector');
   };
   const event = (req, status) => ({ status, actorName: req.user.name, at: new Date() });
@@ -66,15 +66,17 @@ export function productionRoutes(config) {
     ]);
     res.json({
       date,
-      sectors: (sectors.includes(req.user.role) ? [req.user.role] : sectors).map((sector) => {
-        const row = rows.find((row) => row._id === sector);
-        return {
-          sector,
-          pending: row?.pending || 0,
-          current: row?.current || 0,
-          completed: row?.completed || 0,
-        };
-      }),
+      sectors: sectors
+        .filter((sector) => userZones(req.user).includes(sector))
+        .map((sector) => {
+          const row = rows.find((row) => row._id === sector);
+          return {
+            sector,
+            pending: row?.pending || 0,
+            current: row?.current || 0,
+            completed: row?.completed || 0,
+          };
+        }),
     });
   });
   router.get('/production-orders', async (req, res) => {
@@ -89,8 +91,8 @@ export function productionRoutes(config) {
       .parse(req.query);
     if (query.sector) authorize(req, query.sector);
     const filter = {
-      ...(query.sector ? { sector: query.sector } : {}),
       ...scope(req),
+      ...(query.sector ? { sector: query.sector } : {}),
       ...(query.scheduledDate ? { scheduledDate: query.scheduledDate } : {}),
       status:
         query.view === 'history'

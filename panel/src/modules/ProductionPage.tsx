@@ -3,6 +3,8 @@ import Refresh from '@mui/icons-material/Refresh';
 import Add from '@mui/icons-material/Add';
 import CheckCircleOutline from '@mui/icons-material/CheckCircleOutline';
 import EditOutlined from '@mui/icons-material/EditOutlined';
+import PrintOutlined from '@mui/icons-material/PrintOutlined';
+import { printProductionTicket, ticketStatus } from './productionTicket';
 import {
   Alert,
   Button,
@@ -26,6 +28,7 @@ import {
   ResourceState,
   useResource,
   sectorLabels,
+  allowedZones,
   roleLabels,
   type Sector,
   type User,
@@ -78,13 +81,10 @@ const examples: Record<Sector, string> = {
   PASTELERIA: 'Masas finas, tortas decoradas, tortas comunes…',
 };
 export default function ProductionPage({ user }: { user: User }) {
-  const restricted = user.role in sectorLabels;
-  const [sector, setSector] = useState<Sector | ''>(
-    restricted ? (user.role as Sector) : user.role === 'ADMIN' ? '' : 'CUADRA',
-  );
-  const [formSector, setFormSector] = useState<Sector>(
-    restricted ? (user.role as Sector) : 'CUADRA',
-  );
+  const zones = allowedZones(user).filter((zone): zone is Sector => zone in sectorLabels);
+  const restricted = zones.length === 1;
+  const [sector, setSector] = useState<Sector | ''>(restricted ? zones[0] : '');
+  const [formSector, setFormSector] = useState<Sector>(zones[0] || 'CUADRA');
   const [scheduledDate, setScheduledDate] = useState('');
   const summary = useResource<Summary>('/production-orders/summary');
   const [view, setView] = useState('active');
@@ -96,6 +96,36 @@ export default function ProductionPage({ user }: { user: User }) {
   const [editing, setEditing] = useState<ProductionOrder | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [ticketLoading, setTicketLoading] = useState(false);
+  const [ticket, setTicket] = useState<{
+    sector: Sector;
+    date: string;
+    orders: ProductionOrder[];
+  } | null>(null);
+  const [ticketError, setTicketError] = useState('');
+  async function prepareTicket(target: Sector) {
+    setTicketLoading(true);
+    setError('');
+    setTicketError('');
+    try {
+      // Read today's business date again in case the panel stayed open overnight.
+      const current = await api<Summary>('/production-orders/summary');
+      const orders = new Map<string, ProductionOrder>();
+      let nextPage = 1;
+      let batch: ProductionOrder[];
+      do {
+        batch = await api<ProductionOrder[]>(
+          `/production-orders?sector=${target}&view=active&scheduledDate=${current.date}&page=${nextPage++}`,
+        );
+        batch.forEach((order) => orders.set(order._id, order));
+      } while (batch.length === 50);
+      setTicket({ sector: target, date: current.date, orders: [...orders.values()] });
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setTicketLoading(false);
+    }
+  }
   async function reload() {
     await Promise.all([resource.reload(), summary.reload()]);
   }
@@ -156,10 +186,11 @@ export default function ProductionPage({ user }: { user: User }) {
             </Tooltip>
             <Button
               startIcon={<Add />}
+              disabled={zones.length === 0}
               variant="contained"
               onClick={() => {
                 setEditing(null);
-                setFormSector(sector || 'CUADRA');
+                setFormSector(sector || zones[0] || 'CUADRA');
                 setError('');
                 setOpen(true);
               }}
@@ -208,6 +239,15 @@ export default function ProductionPage({ user }: { user: User }) {
                   <small>Total histórico</small>
                 </div>
               </dl>
+              <Button
+                startIcon={<PrintOutlined />}
+                size="small"
+                disabled={ticketLoading}
+                aria-label={`Imprimir pedidos de hoy de ${sectorLabels[item.sector]}`}
+                onClick={() => prepareTicket(item.sector)}
+              >
+                {ticketLoading ? 'Preparando listado…' : 'Imprimir pedidos de hoy'}
+              </Button>
             </article>
           ))}
         </section>
@@ -229,11 +269,13 @@ export default function ProductionPage({ user }: { user: User }) {
             }}
           >
             <MenuItem value="">Todos los sectores</MenuItem>
-            {Object.entries(sectorLabels).map(([key, label]) => (
-              <MenuItem key={key} value={key}>
-                {label}
-              </MenuItem>
-            ))}
+            {Object.entries(sectorLabels)
+              .filter(([key]) => zones.includes(key as Sector))
+              .map(([key, label]) => (
+                <MenuItem key={key} value={key}>
+                  {label}
+                </MenuItem>
+              ))}
           </TextField>
         )}
         <TextField
@@ -305,7 +347,7 @@ export default function ProductionPage({ user }: { user: User }) {
               </div>
             )}
             <div className="production-meta">
-              <strong>Desde {roleLabels[order.sourceRole]}</strong>
+              <strong>Desde {roleLabels[order.sourceRole] || 'Equipo'}</strong>
               <time>{dateTime(order.createdAt)}</time>
             </div>
             <p className="production-description">{order.description}</p>
@@ -403,11 +445,13 @@ export default function ProductionPage({ user }: { user: User }) {
                 value={formSector}
                 onChange={(e) => setFormSector(e.target.value as Sector)}
               >
-                {Object.entries(sectorLabels).map(([key, label]) => (
-                  <MenuItem key={key} value={key}>
-                    {label}
-                  </MenuItem>
-                ))}
+                {Object.entries(sectorLabels)
+                  .filter(([key]) => zones.includes(key as Sector))
+                  .map(([key, label]) => (
+                    <MenuItem key={key} value={key}>
+                      {label}
+                    </MenuItem>
+                  ))}
               </TextField>
             )}
             <TextField
@@ -465,6 +509,65 @@ export default function ProductionPage({ user }: { user: User }) {
             </Button>
           </DialogActions>
         </form>
+      </Dialog>
+      <Dialog open={!!ticket} onClose={() => setTicket(null)} fullWidth maxWidth="sm">
+        <DialogTitle>Pedidos de hoy · {ticket && sectorLabels[ticket.sector]}</DialogTitle>
+        <DialogContent dividers>
+          {ticket && (
+            <>
+              <p>
+                {displayDate(ticket.date)} · {ticket.orders.length} pedidos activos
+              </p>
+              <p>Incluye pendientes, aceptados y listos programados para hoy.</p>
+              {ticketError && <Alert severity="error">{ticketError}</Alert>}
+              {!ticket.orders.length && (
+                <Alert severity="info">No hay pedidos pendientes para hoy en este sector.</Alert>
+              )}
+              {ticket.orders.map((order) => (
+                <article
+                  key={order._id}
+                  style={{
+                    borderTop: '1px dashed #999',
+                    padding: '12px 0',
+                    overflowWrap: 'anywhere',
+                  }}
+                >
+                  <strong>
+                    {order.quantity.toLocaleString('es-AR')} × {order.product}
+                  </strong>
+                  <div>{ticketStatus[order.status]}</div>
+                  {order.customerName && <div>Cliente: {order.customerName}</div>}
+                  {order.description && (
+                    <p style={{ whiteSpace: 'pre-wrap' }}>{order.description}</p>
+                  )}
+                </article>
+              ))}
+            </>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setTicket(null)}>Cerrar</Button>
+          <Button
+            variant="contained"
+            startIcon={<PrintOutlined />}
+            disabled={!ticket?.orders.length}
+            onClick={() => {
+              if (!ticket) return;
+              setTicketError('');
+              try {
+                printProductionTicket(
+                  sectorLabels[ticket.sector],
+                  ticket.date.split('-').reverse().join('/'),
+                  ticket.orders,
+                );
+              } catch (e) {
+                setTicketError((e as Error).message);
+              }
+            }}
+          >
+            Imprimir
+          </Button>
+        </DialogActions>
       </Dialog>
     </>
   );

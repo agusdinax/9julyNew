@@ -15,6 +15,7 @@ const labels: Record<string, string> = {
   PRODUCT_CREATED: 'Producto creado',
   PRODUCT_UPDATED: 'Producto editado',
   SETTINGS_UPDATED: 'Contenido web editado',
+  USER_PASSWORD_CHANGED: 'Contraseña de usuario cambiada',
   USER_CREATED: 'Usuario creado',
   USER_UPDATED: 'Acceso de usuario modificado',
   ORDER_STATUS_CHANGED: 'Estado de pedido modificado',

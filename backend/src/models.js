@@ -1,19 +1,39 @@
 import mongoose from 'mongoose';
-import { roles, sectors } from './permissions.js';
+import { roles, sectors, accessSections } from './permissions.js';
 const { Schema, model } = mongoose;
 const options = { timestamps: true, versionKey: false };
 const ref = (type) => ({ type: Schema.Types.ObjectId, ref: type });
 const userSchema = new Schema(
   {
     name: String,
-    email: { type: String, unique: true },
+    username: { type: String, unique: true, sparse: true, trim: true, lowercase: true },
+    email: { type: String, trim: true, lowercase: true },
     passwordHash: { type: String, select: false },
-    role: { type: String, enum: [...roles, 'CAJERO'] },
+    sessionVersion: { type: Number, default: 0 },
+    role: { type: String, required: true },
+    permissions: { type: [String], enum: accessSections, default: undefined },
+    zones: { type: [String], enum: roles, default: undefined },
     active: { type: Boolean, default: true },
   },
   options,
 );
+userSchema.index({ email: 1 }, { unique: true, sparse: true, name: 'email_optional_unique' });
 export const User = model('User', userSchema);
+export const AccessRole = model(
+  'AccessRole',
+  new Schema(
+    {
+      _id: String,
+      name: { type: String, required: true },
+      nameKey: { type: String, required: true, unique: true },
+      deleted: { type: Boolean, default: false },
+      revision: { type: Number, default: 0 },
+      permissions: { type: [String], enum: accessSections, default: [] },
+      zones: { type: [String], enum: roles, default: [] },
+    },
+    options,
+  ),
+);
 export const Product = model(
   'Product',
   new Schema(
@@ -24,6 +44,7 @@ export const Product = model(
       priceCents: Number,
       unit: { type: String, enum: ['unidad', 'docena', 'kg'] },
       active: Boolean,
+      webVisible: { type: Boolean, default: true },
       featured: Boolean,
       deleted: { type: Boolean, default: false, select: false },
       images: [{ type: Schema.Types.ObjectId, ref: 'ProductImage' }],
@@ -57,6 +78,25 @@ export const Settings = model(
       phone: String,
       whatsapp: String,
       announcement: String,
+      paymentMethods: {
+        type: [
+          {
+            _id: false,
+            code: String,
+            label: String,
+            active: Boolean,
+            deleted: Boolean,
+            discountEnabled: Boolean,
+            discountPercent: Number,
+            discountPedidosYa: Boolean,
+          },
+        ],
+        default: undefined,
+      },
+      expenseCategories: {
+        type: [{ _id: false, code: String, label: String, active: Boolean, deleted: Boolean }],
+        default: undefined,
+      },
     },
     options,
   ),
@@ -90,6 +130,7 @@ const cashSchema = new Schema(
     cardSalesCents: Number,
     transferSalesCents: Number,
     salesCount: Number,
+    closingReceipt: Schema.Types.Mixed,
     expenseTotalCents: Number,
     cashExpenseCents: Number,
     cardExpenseCents: Number,
@@ -113,7 +154,11 @@ const saleSchema = new Schema(
     updatedBy: ref('User'),
     items: [lineSchema],
     totalCents: Number,
-    paymentMethod: { type: String, enum: ['CASH', 'CARD', 'TRANSFER'] },
+    paymentMethod: String,
+    subtotalCents: Number,
+    discountPercent: Number,
+    discountCents: Number,
+    salesChannel: { type: String, enum: ['LOCAL', 'PEDIDOS_YA'] },
   },
   options,
 );
@@ -126,18 +171,17 @@ saleSchema.index(
 export const Sale = model('Sale', saleSchema);
 const expenseSchema = new Schema(
   {
+    revision: { type: Number, default: 0 },
+    updatedBy: ref('User'),
     cashSessionId: ref('CashSession'),
     createdBy: ref('User'),
     idempotencyKey: { type: String, unique: true },
     requestHash: String,
-    category: {
-      type: String,
-      enum: ['DAILY', 'SUPPLIER', 'SERVICES', 'SALARY', 'RENT', 'TAX', 'MAINTENANCE', 'OTHER'],
-    },
+    category: String,
     businessDate: String,
     description: String,
     amountCents: Number,
-    paymentMethod: { type: String, enum: ['CASH', 'CARD', 'TRANSFER'] },
+    paymentMethod: String,
   },
   options,
 );
@@ -214,6 +258,32 @@ const supplierOrderSchema = new Schema(
 );
 supplierOrderSchema.index({ sector: 1, status: 1, priority: -1, createdAt: -1 });
 export const SupplierOrder = model('SupplierOrder', supplierOrderSchema);
+export const WeeklyMenu = model(
+  'WeeklyMenu',
+  new Schema(
+    {
+      weekStart: { type: String, unique: true, required: true },
+      published: { type: Boolean, default: false },
+      revision: { type: Number, default: 0 },
+      days: [
+        {
+          _id: false,
+          date: String,
+          closed: Boolean,
+          closedLabel: String,
+          sandwiches: String,
+          caloric: String,
+          light: String,
+        },
+      ],
+      vegetarian: String,
+      salads: String,
+      notes: String,
+      updatedBy: ref('User'),
+    },
+    options,
+  ),
+);
 export const Audit = model(
   'Audit',
   new Schema(
@@ -222,9 +292,14 @@ export const Audit = model(
   ),
 );
 export async function initModels() {
+  // Build the replacement before removing the legacy index that disallows missing emails.
+  await User.init();
+  const indexes = await User.collection.indexes();
+  if (indexes.some((index) => index.name === 'email_1')) await User.collection.dropIndex('email_1');
   await Promise.all(
     [
       User,
+      AccessRole,
       Product,
       ProductImage,
       Settings,
@@ -234,6 +309,7 @@ export async function initModels() {
       Order,
       ProductionOrder,
       SupplierOrder,
+      WeeklyMenu,
       Inquiry,
       Audit,
     ].map((m) => m.init()),

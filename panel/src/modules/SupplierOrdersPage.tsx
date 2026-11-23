@@ -21,6 +21,7 @@ import {
   PageTitle,
   ResourceState,
   roleLabels,
+  allowedZones,
   useResource,
   type User,
 } from '@9julio/ui';
@@ -51,8 +52,9 @@ const statuses: Record<string, string> = {
 };
 const priorities = ['Normal', 'Necesario', 'Urgente'];
 export default function SupplierOrdersPage({ user }: { user: User }) {
-  const manager = ['ADMIN', 'MOSTRADOR'].includes(user.role);
-  const [sector, setSector] = useState(manager ? '' : user.role);
+  const manager = ['ADMIN', 'MOSTRADOR'].includes(user.role) || !(user.role in roleLabels);
+  const zones = allowedZones(user);
+  const [sector, setSector] = useState<Role | ''>(zones.length === 1 ? zones[0] : '');
   const [status, setStatus] = useState('OPEN');
   const [priority, setPriority] = useState('');
   const [page, setPage] = useState(1);
@@ -77,7 +79,7 @@ export default function SupplierOrdersPage({ user }: { user: User }) {
         method: editing ? 'PATCH' : 'POST',
         body: {
           ...data,
-          sector: editing?.sector || (manager ? data.sector : user.role),
+          sector: editing?.sector || data.sector,
           quantity: Number(data.quantity),
           priority: Number(data.priority),
         },
@@ -132,6 +134,7 @@ export default function SupplierOrdersPage({ user }: { user: User }) {
             <Button
               variant="contained"
               startIcon={<Add />}
+              disabled={zones.length === 0}
               onClick={() => {
                 setEditing(null);
                 setError('');
@@ -223,22 +226,24 @@ export default function SupplierOrdersPage({ user }: { user: User }) {
         </>
       )}
       <div className="production-filters">
-        {manager && (
+        {zones.length > 1 && (
           <TextField
             select
             label="Sector"
             value={sector}
             onChange={(e) => {
-              setSector(e.target.value);
+              setSector(e.target.value as Role | '');
               setPage(1);
             }}
           >
             <MenuItem value="">Todos los sectores</MenuItem>
-            {Object.entries(roleLabels).map(([key, label]) => (
-              <MenuItem key={key} value={key}>
-                {label}
-              </MenuItem>
-            ))}
+            {Object.entries(roleLabels)
+              .filter(([key]) => zones.includes(key as Role))
+              .map(([key, label]) => (
+                <MenuItem key={key} value={key}>
+                  {label}
+                </MenuItem>
+              ))}
           </TextField>
         )}
         <TextField
@@ -392,18 +397,20 @@ export default function SupplierOrdersPage({ user }: { user: User }) {
         <form onSubmit={save}>
           <DialogTitle>{editing ? 'Editar solicitud' : 'Agregar pedido a proveedor'}</DialogTitle>
           <DialogContent className="form-stack">
-            {manager && !editing && (
+            {!editing && (
               <TextField
                 select
                 label="Sector solicitante"
                 name="sector"
-                defaultValue={sector || user.role}
+                defaultValue={sector || zones[0] || ''}
               >
-                {Object.entries(roleLabels).map(([key, label]) => (
-                  <MenuItem key={key} value={key}>
-                    {label}
-                  </MenuItem>
-                ))}
+                {Object.entries(roleLabels)
+                  .filter(([key]) => zones.includes(key as Role))
+                  .map(([key, label]) => (
+                    <MenuItem key={key} value={key}>
+                      {label}
+                    </MenuItem>
+                  ))}
               </TextField>
             )}
             <TextField

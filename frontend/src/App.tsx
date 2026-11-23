@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Alert, Button, TextField, Drawer, IconButton, Badge, Snackbar } from '@mui/material';
 import ShoppingBagOutlined from '@mui/icons-material/ShoppingBagOutlined';
 import Close from '@mui/icons-material/Close';
+import Menu from '@mui/icons-material/Menu';
 import Add from '@mui/icons-material/Add';
 import Remove from '@mui/icons-material/Remove';
 import ArrowForward from '@mui/icons-material/ArrowForward';
@@ -20,12 +21,14 @@ import {
 } from '@9julio/ui';
 import BakeryArt from './BakeryArt';
 import ProductGallery from './ProductGallery';
+import DailyMenu from './DailyMenu';
 export default function App() {
   const catalog = useResource<{ products: Product[]; settings: StoreSettings }>('/public/catalog');
   const [category, setCategory] = useState('Todo');
   const [search, setSearch] = useState('');
   const [cart, setCart] = useState<Record<string, number>>({});
   const [open, setOpen] = useState(false);
+  const [navOpen, setNavOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -96,12 +99,35 @@ export default function App() {
       <div className="announcement">
         {settings?.announcement || 'PANADERÍA & CONFITERÍA · 9 DE JULIO'}
       </div>
-      <header className="site-header">
+      <header
+        className="site-header"
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && navOpen) {
+            setNavOpen(false);
+            event.currentTarget.querySelector<HTMLButtonElement>('.nav-toggle')?.focus();
+          }
+        }}
+      >
         <a href="#inicio" aria-label="Ir al inicio">
           <Brand />
         </a>
-        <nav aria-label="Navegación principal">
+        <IconButton
+          className="nav-toggle"
+          aria-label={navOpen ? 'Cerrar menú' : 'Abrir menú'}
+          aria-controls="site-navigation"
+          aria-expanded={navOpen}
+          onClick={() => setNavOpen(!navOpen)}
+        >
+          {navOpen ? <Close /> : <Menu />}
+        </IconButton>
+        <nav
+          id="site-navigation"
+          aria-label="Navegación principal"
+          data-open={navOpen}
+          onClick={() => setNavOpen(false)}
+        >
           <a href="#menu">Nuestro menú</a>
+          <a href="#menu-del-dia">Menú del día</a>
           <a href="#nosotros">Nuestra esencia</a>
           <a href="#contacto">Contacto</a>
         </nav>
@@ -157,6 +183,7 @@ export default function App() {
           <b>✦</b>
           <span>Hecho para compartir</span>
         </div>
+        <DailyMenu />
         <section id="menu" className="menu-section">
           <div className="section-heading">
             <div>

@@ -26,3 +26,23 @@ export function pendingTodayFilter(timezone, now = new Date()) {
     },
   };
 }
+
+export const accessSections = ['production', 'suppliers', 'menu', 'cash', 'products', 'orders'];
+export function defaultPermissions(role) {
+  role = normalizeRole(role);
+  return ['ADMIN', 'MOSTRADOR'].includes(role)
+    ? [...accessSections]
+    : ['production', 'suppliers', ...(role === 'COCINA' ? ['menu'] : [])];
+}
+export function userPermissions(user) {
+  return user.role === 'ADMIN'
+    ? [...accessSections]
+    : (user.permissions ?? defaultPermissions(user.role));
+}
+export function userZones(user) {
+  return user.role === 'ADMIN'
+    ? [...roles]
+    : (user.zones ?? (normalizeRole(user.role) === 'MOSTRADOR' ? [...roles] : [user.role]));
+}
+export const hasAccess = (user, section) =>
+  user.role === 'ADMIN' || userPermissions(user).includes(section);

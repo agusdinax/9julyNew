@@ -1,3 +1,5 @@
+import { usePayments } from './PaymentMethods';
+import { useExpenseCategories } from './ExpenseCategories';
 import { useRef, useState } from 'react';
 import {
   Alert,
@@ -9,17 +11,7 @@ import {
   MenuItem,
   TextField,
 } from '@mui/material';
-import { api, toCents } from '@9julio/ui';
-export const expenseCategories: Record<string, string> = {
-  DAILY: 'Gasto diario',
-  SUPPLIER: 'Pago a proveedor',
-  SERVICES: 'Servicios',
-  SALARY: 'Sueldos',
-  RENT: 'Alquiler',
-  TAX: 'Impuestos',
-  MAINTENANCE: 'Mantenimiento',
-  OTHER: 'Otro gasto',
-};
+import { api, toCents, ResourceState, type Expense } from '@9julio/ui';
 export const paymentLabels: Record<string, string> = {
   CASH: 'Efectivo',
   CARD: 'Tarjeta',
@@ -29,11 +21,15 @@ export default function ExpenseDialog({
   onClose,
   onSaved,
   business = false,
+  expense,
 }: {
   onClose: () => void;
   onSaved: () => void;
   business?: boolean;
+  expense?: Expense;
 }) {
+  const methods = usePayments();
+  const categories = useExpenseCategories();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const key = useRef(crypto.randomUUID());
@@ -43,17 +39,24 @@ export default function ExpenseDialog({
     setBusy(true);
     setError('');
     try {
-      await api(business ? '/finance/expenses' : '/cash/expenses', {
-        method: 'POST',
-        body: {
-          ...(business ? { businessDate: form.get('businessDate') } : {}),
-          idempotencyKey: key.current,
-          amountCents: toCents(String(form.get('amount'))),
-          description: form.get('description'),
-          category: form.get('category'),
-          paymentMethod: form.get('paymentMethod'),
+      await api(
+        expense
+          ? `/cash/expenses/${expense._id}`
+          : business
+            ? '/finance/expenses'
+            : '/cash/expenses',
+        {
+          method: expense ? 'PATCH' : 'POST',
+          body: {
+            ...(business ? { businessDate: form.get('businessDate') } : {}),
+            ...(expense ? { revision: expense.revision || 0 } : { idempotencyKey: key.current }),
+            amountCents: toCents(String(form.get('amount'))),
+            description: form.get('description'),
+            category: form.get('category'),
+            paymentMethod: form.get('paymentMethod'),
+          },
         },
-      });
+      );
       onSaved();
       onClose();
     } catch (e) {
@@ -70,11 +73,11 @@ export default function ExpenseDialog({
           key.current = crypto.randomUUID();
         }}
       >
-        <DialogTitle>Registrar gasto</DialogTitle>
+        <DialogTitle>{expense ? 'Editar gasto' : 'Registrar gasto'}</DialogTitle>
         <DialogContent className="form-stack">
           <Alert severity="info">
             {business
-              ? 'Gasto del negocio: disponible con caja abierta o cerrada. Se incluye en reportes y no modifica el efectivo de caja. Si pagás con dinero de la caja abierta, registralo desde Caja del día.'
+              ? 'El gasto se asigna a la última caja de la fecha elegida, incluso si ya cerró. Los pagos en efectivo descuentan del efectivo esperado. Si ese día no tiene caja, el gasto queda en Reportes.'
               : 'El gasto queda asociado a la caja abierta. Solo los pagos en efectivo se descuentan del arqueo.'}
           </Alert>
           {business && (
@@ -93,23 +96,34 @@ export default function ExpenseDialog({
               InputLabelProps={{ shrink: true }}
             />
           )}
-          <TextField
-            disabled={busy}
-            select
-            name="category"
-            label="Tipo de gasto"
-            defaultValue="DAILY"
-          >
-            {Object.entries(expenseCategories).map(([value, label]) => (
-              <MenuItem key={value} value={value}>
-                {label}
-              </MenuItem>
-            ))}
-          </TextField>
+          {categories.data && (
+            <TextField
+              disabled={busy}
+              select
+              name="category"
+              label="Tipo de gasto"
+              defaultValue={expense?.category || categories.data?.find((c) => c.active)?.code || ''}
+              required
+            >
+              {categories.data
+                ?.filter((c) => c.active || c.code === expense?.category)
+                .map(({ code, label }) => (
+                  <MenuItem key={code} value={code}>
+                    {label}
+                  </MenuItem>
+                ))}
+            </TextField>
+          )}
+          <ResourceState
+            loading={categories.loading}
+            error={categories.error}
+            retry={categories.reload}
+          />
           <TextField
             disabled={busy}
             required
             name="description"
+            defaultValue={expense?.description || ''}
             label="Descripción / proveedor"
             multiline
             minRows={2}
@@ -119,30 +133,51 @@ export default function ExpenseDialog({
             disabled={busy}
             required
             name="amount"
+            defaultValue={expense ? expense.amountCents / 100 : ''}
             label="Monto (ARS)"
             type="number"
             inputProps={{ min: 0.01, max: 1000000, step: 0.01 }}
           />
-          <TextField
-            disabled={busy}
-            select
-            name="paymentMethod"
-            label="Medio de pago"
-            defaultValue="CASH"
-          >
-            {Object.entries(paymentLabels).map(([value, label]) => (
-              <MenuItem key={value} value={value}>
-                {label}
-              </MenuItem>
-            ))}
-          </TextField>
+          {methods.data && (
+            <TextField
+              disabled={busy}
+              select
+              name="paymentMethod"
+              label="Medio de pago"
+              defaultValue={
+                expense?.paymentMethod || methods.data?.find((m) => m.active)?.code || ''
+              }
+              required
+            >
+              {(methods.data || [])
+                .filter((m) => m.active || m.code === expense?.paymentMethod)
+                .map(({ code: value, label }) => (
+                  <MenuItem key={value} value={value}>
+                    {label}
+                  </MenuItem>
+                ))}
+            </TextField>
+          )}
+          <ResourceState loading={methods.loading} error={methods.error} retry={methods.reload} />
           {error && <Alert severity="error">{error}</Alert>}
         </DialogContent>
         <DialogActions>
           <Button disabled={busy} onClick={onClose}>
             Cancelar
           </Button>
-          <Button disabled={busy} type="submit" variant="contained">
+          <Button
+            disabled={
+              busy ||
+              methods.loading ||
+              !!methods.error ||
+              !methods.data?.some((m) => m.active) ||
+              categories.loading ||
+              !!categories.error ||
+              !categories.data?.some((c) => c.active)
+            }
+            type="submit"
+            variant="contained"
+          >
             {busy ? 'Registrando…' : 'Registrar gasto'}
           </Button>
         </DialogActions>

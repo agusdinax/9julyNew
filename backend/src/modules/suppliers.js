@@ -2,11 +2,13 @@ import { Router } from 'express';
 import mongoose from 'mongoose';
 import { z } from 'zod';
 import { SupplierOrder } from '../models.js';
-import { roles } from '../permissions.js';
+import { roles, userZones, hasAccess } from '../permissions.js';
 import { text, id, HttpError, audit } from '../lib.js';
 
-const manager = (req) => ['ADMIN', 'MOSTRADOR'].includes(req.user.role);
-const scope = (req) => (manager(req) ? {} : { sector: req.user.role });
+const manager = (req) =>
+  ['ADMIN', 'MOSTRADOR'].includes(req.user.role) ||
+  (!roles.includes(req.user.role) && hasAccess(req.user, 'suppliers'));
+const scope = (req) => ({ sector: { $in: userZones(req.user) } });
 const inputSchema = z
   .object({
     sector: z.enum(roles),
@@ -28,7 +30,7 @@ export function supplierRoutes() {
   const router = Router();
   const event = (req, status) => ({ status, actorName: req.user.name, at: new Date() });
   const authorize = (req, sector) => {
-    if (!manager(req) && sector !== req.user.role)
+    if (!userZones(req.user).includes(sector))
       throw new HttpError(403, 'Solo podés cargar necesidades de tu sector');
   };
   router.get('/supplier-orders/summary', async (req, res) => {
@@ -52,7 +54,7 @@ export function supplierRoutes() {
         },
       },
     ]);
-    const sectors = (manager(req) ? roles : [req.user.role]).map((sector) => {
+    const sectors = userZones(req.user).map((sector) => {
       const row = rows.find((r) => r._id === sector);
       return {
         sector,
@@ -146,7 +148,7 @@ export function supplierRoutes() {
       .strict()
       .parse(req.body);
     const order = await mongoose.connection.transaction(async (session) => {
-      const o = await SupplierOrder.findById(req.params.id).session(session);
+      const o = await SupplierOrder.findOne({ _id: req.params.id, ...scope(req) }).session(session);
       if (!o) throw new HttpError(404, 'Pedido inexistente');
       if (!transitions[o.status].includes(status))
         throw new HttpError(409, 'Cambio de estado inválido');

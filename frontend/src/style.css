@@ -56,6 +56,9 @@ a:focus-visible {
 .site-header nav a:hover {
   color: #8b013f;
 }
+.site-header .nav-toggle {
+  display: none;
+}
 .hero {
   max-width: 1320px;
   padding: 66px 5% 70px;
@@ -445,8 +448,40 @@ footer {
   .hero-visual {
     min-height: 350px;
   }
+  .site-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 0 8px;
+  }
+  .site-header .brand {
+    max-width: 100%;
+  }
+  .site-header .nav-toggle {
+    display: inline-flex;
+    width: 44px;
+    height: 44px;
+    color: #8b013f;
+  }
+  .site-header .bag-button {
+    grid-column: 3;
+    grid-row: 1;
+  }
   .site-header nav {
-    gap: 15px;
+    display: none;
+    grid-column: 1 / -1;
+    grid-row: 2;
+    margin-top: 12px;
+    padding-top: 8px;
+    border-top: 1px solid #e9e0d6;
+  }
+  .site-header nav[data-open='true'] {
+    display: grid;
+    gap: 0;
+  }
+  .site-header nav a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
   }
   .values-strip {
     gap: 20px;
@@ -476,9 +511,6 @@ footer {
   }
   .site-header .brand {
     width: 115px;
-  }
-  .site-header nav {
-    display: none;
   }
   .bag-button {
     font-size: 12px !important;
@@ -600,4 +632,127 @@ footer {
 .gallery-controls button:focus-visible {
   outline: 3px solid #8b013f;
   outline-offset: 2px;
+}
+.daily-menu-section {
+  padding: 72px max(5%, calc((100% - 1280px) / 2));
+  background: #fffaf6;
+  scroll-margin-top: 90px;
+}
+.daily-menu-dates {
+  color: #76656d;
+  text-transform: capitalize;
+}
+.daily-menu-today {
+  padding: 28px;
+  background: #8b013f;
+  color: white;
+  border-radius: 18px;
+  margin: 24px 0;
+}
+.daily-menu-today .eyebrow {
+  color: #f5d3df;
+}
+.daily-menu-today h3 {
+  text-transform: capitalize;
+  margin: 10px 0 20px;
+}
+.daily-menu-today-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+}
+.daily-menu-today p,
+.daily-menu-extras p,
+.daily-menu-notes {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.daily-menu-table {
+  overflow-x: auto;
+  border: 1px solid #e6d6dd;
+  border-radius: 12px;
+}
+.weekly-menu-days {
+  display: none;
+}
+@media (max-width: 1000px) {
+  .daily-menu-table {
+    display: none;
+  }
+  .weekly-menu-days {
+    display: grid;
+    gap: 8px;
+  }
+  .weekly-menu-days details {
+    background: white;
+    border: 1px solid #e6d6dd;
+    border-radius: 12px;
+    overflow-wrap: anywhere;
+  }
+  .weekly-menu-days summary {
+    padding: 14px 18px;
+    color: #8b013f;
+    font-weight: 650;
+    cursor: pointer;
+    text-transform: capitalize;
+  }
+  .weekly-menu-days dl,
+  .weekly-menu-days p {
+    margin: 0 18px 16px;
+    white-space: pre-wrap;
+  }
+  .weekly-menu-days dt {
+    margin-top: 10px;
+    font-weight: 650;
+  }
+  .weekly-menu-days dd {
+    margin: 0;
+  }
+}
+.daily-menu-table table {
+  width: 100%;
+  min-width: 900px;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.daily-menu-table th,
+.daily-menu-table td {
+  padding: 18px 12px;
+  border: 1px solid #e6d6dd;
+  text-align: left;
+  vertical-align: top;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.daily-menu-table th {
+  background: #f5edf0;
+  color: #8b013f;
+}
+.daily-menu-table .is-today {
+  background: #fae5ed;
+}
+.daily-menu-extras {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  margin-top: 24px;
+}
+.daily-menu-extras article {
+  background: white;
+  border: 1px solid #e6d6dd;
+  border-radius: 12px;
+  padding: 24px;
+}
+.daily-menu-extras h3 {
+  color: #8b013f;
+  margin-top: 0;
+}
+@media (max-width: 650px) {
+  .daily-menu-today-options,
+  .daily-menu-extras {
+    grid-template-columns: 1fr;
+  }
+  .daily-menu-section {
+    padding: 40px 5%;
+  }
 }

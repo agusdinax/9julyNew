@@ -1,20 +1,12 @@
+import { paymentCode, requirePayment } from './payments.js';
+import { expenseCategoryCode, requireExpenseCategory } from './expense-categories.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import mongoose from 'mongoose';
 import { createHash } from 'node:crypto';
-import { Sale, Expense } from '../models.js';
+import { CashSession, Sale, Expense } from '../models.js';
 import { adminOnly } from './auth.js';
 import { cents, text, audit, HttpError } from '../lib.js';
-export const expenseCategories = [
-  'DAILY',
-  'SUPPLIER',
-  'SERVICES',
-  'SALARY',
-  'RENT',
-  'TAX',
-  'MAINTENANCE',
-  'OTHER',
-];
 export const dateInput = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -22,6 +14,30 @@ export const dateInput = z
     const d = new Date(s + 'T12:00:00Z');
     return Number.isFinite(d.getTime()) && d.toISOString().slice(0, 10) === s;
   }, 'Fecha inválida');
+export async function linkExpenseToDailyCash(expense, session) {
+  if (expense.cashSessionId) return;
+  const cash = await CashSession.findOne({ businessDate: expense.businessDate })
+    .sort({ openedAt: -1, _id: -1 })
+    .session(session);
+  if (!cash) return;
+  const increments = { revision: 1 };
+  if (cash.status === 'CLOSED') {
+    increments.expenseTotalCents = expense.amountCents;
+    const field = {
+      CASH: 'cashExpenseCents',
+      CARD: 'cardExpenseCents',
+      TRANSFER: 'transferExpenseCents',
+    }[expense.paymentMethod];
+    if (field) increments[field] = expense.amountCents;
+    if (expense.paymentMethod === 'CASH') {
+      increments.expectedCents = -expense.amountCents;
+      increments.differenceCents = expense.amountCents;
+    }
+  }
+  await CashSession.updateOne({ _id: cash._id }, { $inc: increments }, { session });
+  expense.cashSessionId = cash._id;
+  await expense.save({ session });
+}
 export function financeRoutes(config) {
   const router = Router();
   router.use(adminOnly);
@@ -35,8 +51,8 @@ export function financeRoutes(config) {
         businessDate: dateInput,
         amountCents: cents.positive(),
         description: text(500).min(3),
-        category: z.enum(expenseCategories),
-        paymentMethod: z.enum(['CASH', 'CARD', 'TRANSFER']),
+        category: expenseCategoryCode,
+        paymentMethod: paymentCode,
       })
       .strict()
       .parse(req.body);
@@ -50,15 +66,18 @@ export function financeRoutes(config) {
           throw new HttpError(409, 'La clave de gasto ya fue utilizada');
         return existing;
       }
+      await requirePayment(input.paymentMethod, session);
+      await requireExpenseCategory(input.category, session);
       const [expense] = await Expense.create(
         [{ ...input, createdBy: req.user._id, requestHash: hash }],
         { session },
       );
+      await linkExpenseToDailyCash(expense, session);
       await audit(
         req.user._id,
         'EXPENSE_CREATED',
         expense._id,
-        { ...input, source: 'BUSINESS' },
+        { ...input, source: 'BUSINESS', cashSessionId: expense.cashSessionId },
         session,
       );
       return expense;

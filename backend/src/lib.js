@@ -37,10 +37,12 @@ export const audit = (actorId, action, targetId, details = {}, session) =>
     [{ actorId, action, targetId: String(targetId), details }],
     session ? { session } : {},
   );
-export async function priceItems(items, session) {
+export async function priceItems(items, session, { publicAccess = false } = {}) {
   const products = await Product.find({
     _id: { $in: items.map((i) => i.productId) },
     active: true,
+    deleted: { $ne: true },
+    ...(publicAccess ? { webVisible: { $ne: false } } : {}),
   }).session(session || null);
   return items.map((i) => {
     const p = products.find((p) => String(p._id) === i.productId);
@@ -65,15 +67,18 @@ export function totalOf(items) {
 }
 export function summarize(openingCents, sales, expenses = []) {
   const totals = { CASH: 0, CARD: 0, TRANSFER: 0 };
-  for (const sale of sales) totals[sale.paymentMethod] += sale.totalCents;
+  for (const sale of sales)
+    totals[sale.paymentMethod] = (totals[sale.paymentMethod] || 0) + sale.totalCents;
   const expensesByMethod = { CASH: 0, CARD: 0, TRANSFER: 0 };
-  for (const expense of expenses) expensesByMethod[expense.paymentMethod] += expense.amountCents;
+  for (const expense of expenses)
+    expensesByMethod[expense.paymentMethod] =
+      (expensesByMethod[expense.paymentMethod] || 0) + expense.amountCents;
   return {
     ...totals,
-    totalCents: totals.CASH + totals.CARD + totals.TRANSFER,
+    totalCents: Object.values(totals).reduce((sum, value) => sum + value, 0),
     expectedCents: openingCents + totals.CASH - expensesByMethod.CASH,
     count: sales.length,
     expensesByMethod,
-    expenseTotalCents: expensesByMethod.CASH + expensesByMethod.CARD + expensesByMethod.TRANSFER,
+    expenseTotalCents: Object.values(expensesByMethod).reduce((sum, value) => sum + value, 0),
   };
 }

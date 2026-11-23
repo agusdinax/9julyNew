@@ -1,3 +1,5 @@
+import { useTimedNotice } from './useTimedNotice';
+import { PaymentPill, usePayments } from './PaymentMethods';
 import { useState } from 'react';
 import { Alert, Button, TextField, Tabs, Tab, IconButton } from '@mui/material';
 import {
@@ -13,7 +15,9 @@ import {
 import Refresh from '@mui/icons-material/Refresh';
 import Add from '@mui/icons-material/Add';
 import CashHistory from './CashHistory';
-import ExpenseDialog, { expenseCategories, paymentLabels } from './ExpenseDialog';
+import SaleDetailCells from './SaleDetailCells';
+import ExpenseDialog from './ExpenseDialog';
+import { ExpenseCategoryPill, useExpenseCategories } from './ExpenseCategories';
 type Group = { _id: string; amountCents: number; count: number };
 type Report = {
   sales: {
@@ -88,6 +92,12 @@ function Pager({
   );
 }
 export default function ReportsPage() {
+  const methods = usePayments();
+  const categories = useExpenseCategories();
+  const expenseCategories = Object.fromEntries(
+    (categories.data || []).map((c) => [c.code, c.label]),
+  );
+  const paymentLabels = Object.fromEntries((methods.data || []).map((m) => [m.code, m.label]));
   const [tab, setTab] = useState('overview');
   const [from, setFrom] = useState(today);
   const [to, setTo] = useState(today);
@@ -95,9 +105,10 @@ export default function ReportsPage() {
   const [range, setRange] = useState({ from: today(), to: today() });
   const [page, setPage] = useState(1);
   const [expensePage, setExpensePage] = useState(1);
+  const [cashRevision, setCashRevision] = useState(0);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState('');
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useTimedNotice<boolean>(false);
   const [unit, setUnit] = useState('kg');
   const resource = useResource<Report>(
     `/finance/reports?from=${range.from}&to=${range.to}&page=${page}&expensePage=${expensePage}`,
@@ -209,6 +220,11 @@ export default function ReportsPage() {
         </Alert>
       )}
       <ResourceState loading={resource.loading} error={resource.error} retry={resource.reload} />
+      <ResourceState
+        loading={categories.loading}
+        error={categories.error}
+        retry={categories.reload}
+      />
       <Tabs
         className="report-tabs"
         value={tab}
@@ -223,7 +239,7 @@ export default function ReportsPage() {
         <Tab value="expenses" label="Gastos" />
         <Tab value="cash" label="Historial de cajas" />
       </Tabs>
-      {tab === 'cash' && <CashHistory from={range.from} to={range.to} />}
+      {tab === 'cash' && <CashHistory key={cashRevision} from={range.from} to={range.to} />}
       {data && (
         <>
           {tab === 'overview' && (
@@ -339,6 +355,10 @@ export default function ReportsPage() {
                 {!best.length && <Empty>Sin productos vendidos en esta unidad.</Empty>}
               </div>
               <h3>Detalle de todos los productos vendidos</h3>
+              <p className="muted">
+                Los importes por producto corresponden al subtotal antes de descuentos por medio de
+                pago.
+              </p>
               <div className="table-scroll">
                 <table>
                   <thead>
@@ -373,22 +393,14 @@ export default function ReportsPage() {
                       <th>Fecha</th>
                       <th>Productos</th>
                       <th>Descripción</th>
-                      <th>Medio</th>
+                      <th>Medio de pago</th>
                       <th>Total</th>
                     </tr>
                   </thead>
                   <tbody>
                     {data.sales.rows.map((s) => (
                       <tr key={s._id}>
-                        <td>{dateTime(s.createdAt)}</td>
-                        <td>
-                          {s.items
-                            .map((i) => `${number(i.quantity)} ${i.unit} ${i.name}`)
-                            .join(', ')}
-                        </td>
-                        <td>{s.description || '—'}</td>
-                        <td>{paymentLabels[s.paymentMethod]}</td>
-                        <td>{money(s.totalCents)}</td>
+                        <SaleDetailCells sale={s} methods={methods.data || []} />
                       </tr>
                     ))}
                   </tbody>
@@ -417,10 +429,17 @@ export default function ReportsPage() {
                     {data.expenses.rows.map((e) => (
                       <tr key={e._id}>
                         <td>{e.reportDate}</td>
-                        <td>{expenseCategories[e.category]}</td>
+                        <td>
+                          <ExpenseCategoryPill
+                            code={e.category}
+                            categories={categories.data || []}
+                          />
+                        </td>
                         <td>{e.description}</td>
                         <td>{e.cashSessionId ? 'Caja' : 'Administración'}</td>
-                        <td>{paymentLabels[e.paymentMethod]}</td>
+                        <td>
+                          <PaymentPill code={e.paymentMethod} methods={methods.data || []} />
+                        </td>
                         <td>{money(e.amountCents)}</td>
                       </tr>
                     ))}
@@ -442,6 +461,7 @@ export default function ReportsPage() {
           business
           onClose={() => setOpen(false)}
           onSaved={() => {
+            setCashRevision((revision) => revision + 1);
             setSaved(true);
             void resource.reload();
           }}

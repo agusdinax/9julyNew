@@ -1,4 +1,8 @@
 import express from 'express';
+import { roleRoutes } from './modules/roles.js';
+import { hasAccess } from './permissions.js';
+import { paymentRoutes } from './modules/payments.js';
+import { expenseCategoryRoutes } from './modules/expense-categories.js';
 import cors from 'cors';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
@@ -14,6 +18,7 @@ import { financeRoutes } from './modules/finance.js';
 import { HttpError } from './lib.js';
 import { productionRoutes } from './modules/production.js';
 import { supplierRoutes } from './modules/suppliers.js';
+import { menuRoutes, publicMenuRoutes } from './modules/menus.js';
 export function createApp(config) {
   const app = express();
   app.disable('x-powered-by');
@@ -62,16 +67,37 @@ export function createApp(config) {
   const auth = authModule(config);
   app.use('/api/auth', auth.router);
   app.use('/api/public', publicRoutes());
+  app.use('/api/public', publicMenuRoutes(config));
   app.use(
     '/api',
     auth.authenticate,
-    productionRoutes(config),
-    supplierRoutes(),
     (req, res, next) => {
-      if (!['ADMIN', 'MOSTRADOR'].includes(req.user.role))
-        throw new HttpError(403, 'Tu perfil solo permite administrar pedidos de tu sector');
+      const root = req.path.split('/')[1];
+      const section = {
+        'production-orders': 'production',
+        'supplier-orders': 'suppliers',
+        menus: 'menu',
+        cash: 'cash',
+        orders: 'orders',
+      }[root];
+      let allowed = !section || hasAccess(req.user, section);
+      if (root === 'products')
+        allowed =
+          hasAccess(req.user, 'products') || (req.method === 'GET' && hasAccess(req.user, 'cash'));
+      if (['payment-methods', 'expense-categories'].includes(root))
+        allowed =
+          req.user.role === 'ADMIN' || (req.method === 'GET' && hasAccess(req.user, 'cash'));
+      if (['users', 'roles', 'settings', 'audit', 'finance', 'inquiries'].includes(root))
+        allowed = req.user.role === 'ADMIN';
+      if (!allowed) throw new HttpError(403, 'Tu perfil no tiene acceso a esta sección');
       next();
     },
+    roleRoutes(),
+    menuRoutes(),
+    productionRoutes(config),
+    supplierRoutes(),
+    paymentRoutes(),
+    expenseCategoryRoutes(),
     catalogRoutes(),
     orderRoutes(config),
   );

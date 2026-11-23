@@ -1,3 +1,4 @@
+import { usePayments, paymentDiscount, discountAmount } from './PaymentMethods';
 import { useRef, useState } from 'react';
 import {
   Alert,
@@ -10,7 +11,8 @@ import {
   MenuItem,
   TextField,
 } from '@mui/material';
-import { api, dateTime, Empty, money, type Order } from '@9julio/ui';
+import { api, dateTime, Empty, money, type Order, type Sale } from '@9julio/ui';
+import SaleReceiptDialog from './SaleReceiptDialog';
 const statuses: Record<string, string> = {
   PENDING: 'Recibido',
   CONFIRMED: 'Confirmado',
@@ -30,10 +32,14 @@ export default function OrderBoard({
   orders: Order[];
   reload: () => Promise<void>;
 }) {
+  const methods = usePayments();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [charging, setCharging] = useState<Order | null>(null);
+  const [receipt, setReceipt] = useState<Sale | null>(null);
   const [payment, setPayment] = useState('CASH');
+  const discountPercent = paymentDiscount(methods.data?.find((m) => m.code === payment));
+  const discount = discountAmount(charging?.totalCents || 0, discountPercent);
   const key = useRef(crypto.randomUUID());
   async function update(order: Order, status: string) {
     setBusy(true);
@@ -52,7 +58,7 @@ export default function OrderBoard({
     setBusy(true);
     setError('');
     try {
-      await api('/cash/sales', {
+      const sale = await api<Sale>('/cash/sales', {
         method: 'POST',
         body: {
           orderId: charging._id,
@@ -62,6 +68,7 @@ export default function OrderBoard({
         },
       });
       setCharging(null);
+      setReceipt(sale);
       await reload();
     } catch (e) {
       setError((e as Error).message);
@@ -72,6 +79,7 @@ export default function OrderBoard({
   return (
     <>
       {error && !charging && <Alert severity="error">{error}</Alert>}
+      {receipt && <SaleReceiptDialog sale={receipt} onClose={() => setReceipt(null)} />}
       <div className="order-grid">
         {orders.map((o) => (
           <article className="surface order-card" key={o._id}>
@@ -99,7 +107,7 @@ export default function OrderBoard({
             </ul>
             {o.note && <p className="order-note">{o.note}</p>}
             <div className="ticket-total">
-              <span>{o.paid ? 'Cobrado' : 'Pendiente de cobro'}</span>
+              <span>{o.paid ? 'Subtotal del pedido (pagado)' : 'Pendiente de cobro'}</span>
               <strong>{money(o.totalCents)}</strong>
             </div>
             <div className="actions">
@@ -117,6 +125,7 @@ export default function OrderBoard({
                   disabled={busy}
                   variant="contained"
                   onClick={() => {
+                    setPayment(methods.data?.find((m) => m.active)?.code || '');
                     setCharging(o);
                     setError('');
                     key.current = crypto.randomUUID();
@@ -145,9 +154,14 @@ export default function OrderBoard({
         <DialogTitle>Cobrar pedido</DialogTitle>
         <DialogContent className="form-stack">
           <Alert severity="info">
-            Se registrará {money(charging?.totalCents || 0)} en la caja abierta. Confirmá que
-            recibiste el pago.
+            Se registrará {money((charging?.totalCents || 0) - discount)} en la caja abierta.
+            Confirmá que recibiste el pago.
           </Alert>
+          {discountPercent > 0 && (
+            <Alert severity="success">
+              Descuento {discountPercent}%: −{money(discount)}
+            </Alert>
+          )}
           <TextField
             select
             label="Medio de pago"
@@ -158,9 +172,13 @@ export default function OrderBoard({
               key.current = crypto.randomUUID();
             }}
           >
-            <MenuItem value="CASH">Efectivo</MenuItem>
-            <MenuItem value="CARD">Tarjeta</MenuItem>
-            <MenuItem value="TRANSFER">Transferencia</MenuItem>
+            {methods.data
+              ?.filter((m) => m.active)
+              .map((m) => (
+                <MenuItem key={m.code} value={m.code}>
+                  {m.label}
+                </MenuItem>
+              ))}
           </TextField>
           {error && <Alert severity="error">{error}</Alert>}
         </DialogContent>

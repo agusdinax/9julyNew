@@ -6,7 +6,13 @@ import { Product, ProductImage, Settings, User, Audit } from '../models.js';
 import { prepareImages, saveImages, serveImage } from './product-images.js';
 import { cents, text, id, audit, HttpError } from '../lib.js';
 import { adminOnly, publicUser } from './auth.js';
-import { roles } from '../permissions.js';
+import { lockAssignableRole, resolveUser } from '../access-roles.js';
+const roleSchema = z
+  .string()
+  .min(1)
+  .max(80)
+  .refine((value) => value !== 'ADMIN', 'El administrador está protegido');
+import { usernameSchema, emailSchema, passwordSchema } from '../user-input.js';
 export const productSchema = z
   .object({
     name: text(100).min(2),
@@ -15,6 +21,7 @@ export const productSchema = z
     priceCents: cents,
     unit: z.enum(['unidad', 'docena', 'kg']),
     active: z.boolean(),
+    webVisible: z.boolean().optional(),
     featured: z.boolean(),
     images: z.array(z.string().max(400000)).max(6).optional(),
   })
@@ -79,7 +86,11 @@ export function catalogRoutes() {
   });
   router.patch('/products/:id/status', adminOnly, async (req, res) => {
     id.parse(req.params.id);
-    const input = z.object({ active: z.boolean() }).strict().parse(req.body);
+    const input = z
+      .object({ active: z.boolean().optional(), webVisible: z.boolean().optional() })
+      .strict()
+      .refine((value) => Object.keys(value).length > 0, 'Indicá un cambio')
+      .parse(req.body);
     const product = await mongoose.connection.transaction(async (session) => {
       const p = await Product.findOneAndUpdate(
         { _id: req.params.id, deleted: { $ne: true } },
@@ -123,46 +134,91 @@ export function catalogRoutes() {
     res.json(result);
   });
   router.get('/users', adminOnly, async (req, res) =>
-    res.json((await User.find().sort({ name: 1 }).limit(200)).map(publicUser)),
+    res.json(
+      await Promise.all(
+        (await User.find().sort({ name: 1 }).limit(200)).map(async (u) =>
+          publicUser(await resolveUser(u)),
+        ),
+      ),
+    ),
   );
   router.post('/users', adminOnly, async (req, res) => {
     const { password, ...input } = z
       .object({
         name: text(100).min(2),
-        email: z
-          .string()
-          .email()
-          .max(254)
-          .transform((s) => s.toLowerCase()),
-        password: z
-          .string()
-          .min(12)
-          .max(72)
-          .refine((s) => Buffer.byteLength(s, 'utf8') <= 72, 'Máximo 72 bytes UTF-8'),
-        role: z.enum(roles),
+        username: usernameSchema.optional(),
+        email: emailSchema,
+        password: passwordSchema,
+        role: roleSchema,
       })
       .strict()
+      .refine((value) => value.username || value.email, 'Ingresá un usuario o email')
       .parse(req.body);
     const passwordHash = await bcrypt.hash(password, 12);
     const result = await mongoose.connection.transaction(async (session) => {
+      await lockAssignableRole(input.role, session);
       const [u] = await User.create([{ ...input, passwordHash }], { session });
       await audit(req.user._id, 'USER_CREATED', u._id, {}, session);
       return u;
     });
-    res.status(201).json(publicUser(result));
+    res.status(201).json(publicUser(await resolveUser(result)));
   });
   router.patch('/users/:id', adminOnly, async (req, res) => {
     id.parse(req.params.id);
-    const input = z.object({ active: z.boolean() }).strict().parse(req.body);
-    if (String(req.user._id) === req.params.id)
+    const input = z
+      .object({
+        active: z.boolean().optional(),
+        role: roleSchema.optional(),
+        username: usernameSchema.optional(),
+        email: emailSchema,
+      })
+      .strict()
+      .refine((value) => Object.keys(value).length > 0, 'Indicá un cambio')
+      .parse(req.body);
+    if (input.active === false && String(req.user._id) === req.params.id)
       throw new HttpError(409, 'No podés desactivar tu propia cuenta');
     const u = await mongoose.connection.transaction(async (session) => {
-      const user = await User.findByIdAndUpdate(req.params.id, input, { new: true, session });
+      const existing = await User.findById(req.params.id).session(session);
+      if (!existing) throw new HttpError(404, 'Usuario inexistente');
+      if (
+        existing.role === 'ADMIN' &&
+        ('role' in input || 'permissions' in input || 'zones' in input || input.active === false)
+      )
+        throw new HttpError(
+          409,
+          'El administrador conserva acceso completo y no puede desactivarse',
+        );
+      if (input.role) await lockAssignableRole(input.role, session);
+      const { email, ...fields } = input;
+      const update = { $set: fields };
+      if ('email' in input) {
+        if (email) update.$set.email = email;
+        else update.$unset = { email: 1 };
+      }
+      const user = await User.findByIdAndUpdate(req.params.id, update, { new: true, session });
       if (!user) throw new HttpError(404, 'Usuario inexistente');
       await audit(req.user._id, 'USER_UPDATED', user._id, input, session);
       return user;
     });
-    res.json(publicUser(u));
+    res.json(publicUser(await resolveUser(u)));
+  });
+  router.patch('/users/:id/password', adminOnly, async (req, res) => {
+    id.parse(req.params.id);
+    const { password } = z.object({ password: passwordSchema }).strict().parse(req.body);
+    const passwordHash = await bcrypt.hash(password, 12);
+    await mongoose.connection.transaction(async (session) => {
+      const user = await User.findByIdAndUpdate(
+        req.params.id,
+        {
+          $set: { passwordHash },
+          $inc: { sessionVersion: 1 },
+        },
+        { new: true, session },
+      );
+      if (!user) throw new HttpError(404, 'Usuario inexistente');
+      await audit(req.user._id, 'USER_PASSWORD_CHANGED', user._id, {}, session);
+    });
+    res.json({ ok: true });
   });
   router.get('/audit', adminOnly, async (req, res) =>
     res.json(await Audit.find().sort({ createdAt: -1 }).limit(100).populate('actorId', 'name')),

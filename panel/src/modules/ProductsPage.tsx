@@ -1,3 +1,4 @@
+import { useTimedNotice } from './useTimedNotice';
 import { useState } from 'react';
 import {
   Alert,
@@ -8,11 +9,19 @@ import {
   DialogContent,
   DialogTitle,
   FormControlLabel,
+  IconButton,
+  InputAdornment,
+  Tooltip,
   MenuItem,
   Switch,
   TextField,
 } from '@mui/material';
+import { printPriceList } from './priceListPrint';
 import Add from '@mui/icons-material/Add';
+import EditOutlined from '@mui/icons-material/EditOutlined';
+import DeleteOutline from '@mui/icons-material/DeleteOutline';
+import Close from '@mui/icons-material/Close';
+import SearchOutlined from '@mui/icons-material/SearchOutlined';
 import PrintOutlined from '@mui/icons-material/PrintOutlined';
 import { optimizeProductImage } from './productImages';
 import {
@@ -24,6 +33,7 @@ import {
   toCents,
   useResource,
   type Product,
+  type StoreSettings,
 } from '@9julio/ui';
 const blank: Omit<Product, '_id'> = {
   name: '',
@@ -32,20 +42,23 @@ const blank: Omit<Product, '_id'> = {
   priceCents: 0,
   unit: 'unidad',
   active: true,
+  webVisible: true,
   featured: false,
 };
 export default function ProductsPage({ admin }: { admin: boolean }) {
   const resource = useResource<Product[]>('/products');
-  const [search, setSearch] = useState('');
+  const settings = useResource<{ settings: StoreSettings }>('/public/catalog');
   const [category, setCategory] = useState('');
   const [status, setStatus] = useState('all');
+  const [search, setSearch] = useState('');
+  const [appliedSearch, setAppliedSearch] = useState('');
   const [images, setImages] = useState<string[]>([]);
   const [processing, setProcessing] = useState(false);
   const [deleting, setDeleting] = useState<Product | null>(null);
   const [editing, setEditing] = useState<Product | Omit<Product, '_id'> | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useTimedNotice<string>('');
   function edit(product: Product | Omit<Product, '_id'>) {
     setEditing(product);
     setImages(product.images || []);
@@ -104,6 +117,7 @@ export default function ProductsPage({ admin }: { admin: boolean }) {
         priceCents: toCents(String(f.get('price'))),
         unit: f.get('unit'),
         active: f.get('active') === 'on',
+        webVisible: f.get('webVisible') === 'on',
         featured: f.get('featured') === 'on',
         images,
       };
@@ -120,23 +134,31 @@ export default function ProductsPage({ admin }: { admin: boolean }) {
       setBusy(false);
     }
   }
-  const filtered =
-    resource.data?.filter(
-      (p) =>
-        (!category || p.category === category) &&
-        (status === 'all' || p.active === (status === 'active')) &&
-        `${p.name} ${p.category}`
-          .toLocaleLowerCase('es')
-          .normalize('NFD')
-          .replace(/[\u0300-\u036f]/g, '')
-          .includes(
-            search
-              .trim()
-              .toLocaleLowerCase('es')
-              .normalize('NFD')
-              .replace(/[\u0300-\u036f]/g, ''),
-          ),
-    ) || [];
+  const normalizeSearch = (value: string) =>
+    value
+      .trim()
+      .toLocaleLowerCase('es')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+  const filtered = (resource.data || [])
+    .filter(
+      (product) =>
+        (!category || product.category === category) &&
+        (status === 'all' || product.active === (status === 'active')) &&
+        normalizeSearch(product.name).includes(normalizeSearch(appliedSearch)),
+    )
+    .sort((a, b) => a.name.localeCompare(b.name, 'es'));
+  const filterSummary = [
+    category || 'Todas las categorías',
+    status === 'all' ? 'Todos los estados' : status === 'active' ? 'Activos' : 'Inactivos',
+    appliedSearch ? `Búsqueda por nombre: ${appliedSearch}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  function clearSearch() {
+    setSearch('');
+    setAppliedSearch('');
+  }
   return (
     <>
       <PageTitle
@@ -145,8 +167,23 @@ export default function ProductsPage({ admin }: { admin: boolean }) {
         description="Un único listado para el mostrador y tu sitio web."
         action={
           <div className="actions">
-            <Button variant="outlined" startIcon={<PrintOutlined />} onClick={() => window.print()}>
-              Imprimir
+            <Button
+              variant="outlined"
+              startIcon={<PrintOutlined />}
+              disabled={resource.loading || !!resource.error || !filtered.length}
+              onClick={() => {
+                try {
+                  printPriceList(
+                    filtered,
+                    filterSummary,
+                    settings.data?.settings.businessName || '9 de Julio · Confitería y Panadería',
+                  );
+                } catch (e) {
+                  setError((e as Error).message);
+                }
+              }}
+            >
+              Imprimir listado
             </Button>
             {admin && (
               <Button
@@ -172,18 +209,48 @@ export default function ProductsPage({ admin }: { admin: boolean }) {
           {error}
         </Alert>
       )}
-      <section className="surface">
-        <div className="surface-heading">
+      <section className="surface price-list">
+        <form
+          className="surface-heading price-list-search-form"
+          role="search"
+          aria-label="Buscar productos"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setAppliedSearch(search.trim());
+          }}
+        >
           <TextField
-            label="Buscar por nombre o categoría"
+            label="Buscar por nombre"
+            placeholder="Nombre del producto"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            style={{ maxWidth: 360 }}
+            className="price-list-search"
+            size="small"
+            InputProps={{
+              endAdornment: (
+                <InputAdornment position="end">
+                  {(search || appliedSearch) && (
+                    <Tooltip title="Limpiar búsqueda">
+                      <IconButton size="small" aria-label="Limpiar búsqueda" onClick={clearSearch}>
+                        <Close fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                  )}
+                  <Tooltip title="Buscar">
+                    <IconButton
+                      type="submit"
+                      size="small"
+                      color="primary"
+                      aria-label="Buscar productos por nombre"
+                    >
+                      <SearchOutlined fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                </InputAdornment>
+              ),
+            }}
           />
-          <span className="muted" role="status" aria-live="polite">
-            {filtered.length} productos · ARS
-          </span>
-        </div>
+        </form>
         <div className="product-pill-filters">
           <div className="product-filter-group" role="group" aria-label="Filtrar por categoría">
             <span className="product-filter-label">Categoría</span>
@@ -192,10 +259,11 @@ export default function ProductsPage({ admin }: { admin: boolean }) {
                 { value: '', label: 'Todas' },
                 ...[...new Set(resource.data?.map((p) => p.category) || [])]
                   .sort((a, b) => a.localeCompare(b, 'es'))
-                  .map((c) => ({ value: c, label: c })),
+                  .map((value) => ({ value, label: value })),
               ].map((option) => (
                 <Button
                   key={option.value}
+                  size="small"
                   className="product-filter-pill"
                   variant={category === option.value ? 'contained' : 'outlined'}
                   aria-pressed={category === option.value}
@@ -217,6 +285,7 @@ export default function ProductsPage({ admin }: { admin: boolean }) {
                 ].map((option) => (
                   <Button
                     key={option.value}
+                    size="small"
                     className="product-filter-pill"
                     variant={status === option.value ? 'contained' : 'outlined'}
                     aria-pressed={status === option.value}
@@ -228,9 +297,10 @@ export default function ProductsPage({ admin }: { admin: boolean }) {
               </div>
             </div>
             <Button
-              disabled={!search && !category && status === 'all'}
+              size="small"
+              disabled={!search && !appliedSearch && !category && status === 'all'}
               onClick={() => {
-                setSearch('');
+                clearSearch();
                 setCategory('');
                 setStatus('all');
               }}
@@ -238,6 +308,20 @@ export default function ProductsPage({ admin }: { admin: boolean }) {
               Limpiar filtros
             </Button>
           </div>
+        </div>
+        <div className="price-list-summary">
+          <span role="status" aria-live="polite">
+            <strong>{filtered.length}</strong> de {resource.data?.length || 0} productos
+            {appliedSearch && (
+              <>
+                {' '}
+                · Nombre: <strong>{appliedSearch}</strong>
+              </>
+            )}
+          </span>
+          <span className="muted">
+            Precios en ARS · Orden alfabético · Se imprime el listado mostrado
+          </span>
         </div>
         <ResourceState loading={resource.loading} error={resource.error} retry={resource.reload} />
         <div className="table-scroll">
@@ -247,9 +331,10 @@ export default function ProductsPage({ admin }: { admin: boolean }) {
                 <th>Producto</th>
                 <th>Categoría</th>
                 <th>Unidad de venta</th>
-                <th>Precio</th>
+                <th className="price-list-amount">Precio (ARS)</th>
+                <th>Venta</th>
                 <th>Web</th>
-                {admin && <th>Acción</th>}
+                {admin && <th>Acciones</th>}
               </tr>
             </thead>
             <tbody>
@@ -261,40 +346,73 @@ export default function ProductsPage({ admin }: { admin: boolean }) {
                   </td>
                   <td>{p.category}</td>
                   <td>{p.unit}</td>
-                  <td className="price">{money(p.priceCents)}</td>
+                  <td className="price price-list-amount">{money(p.priceCents)}</td>
                   <td>
                     <Chip
                       size="small"
-                      label={p.active ? 'Visible' : 'Oculto'}
+                      label={p.active ? 'Disponible' : 'No disponible'}
                       color={p.active ? 'success' : 'default'}
                       variant="outlined"
                     />
                   </td>
+                  <td>
+                    <Chip
+                      size="small"
+                      label={
+                        p.webVisible !== false
+                          ? p.active
+                            ? 'Visible'
+                            : 'Visible al habilitar venta'
+                          : 'Oculto'
+                      }
+                      variant="outlined"
+                    />
+                  </td>
                   {admin && (
-                    <td>
-                      <Button
-                        size="small"
-                        disabled={busy}
-                        onClick={() => {
-                          edit(p);
-                        }}
-                      >
-                        Editar
-                      </Button>
-                      <Button size="small" disabled={busy} onClick={() => changeProduct(p)}>
-                        {p.active ? 'Desactivar' : 'Activar'}
-                      </Button>
-                      <Button
-                        size="small"
-                        color="error"
-                        disabled={busy}
-                        onClick={() => {
-                          setDeleting(p);
-                          setError('');
-                        }}
-                      >
-                        Eliminar
-                      </Button>
+                    <td className="price-list-actions">
+                      <div className="price-list-row-actions">
+                        <Tooltip title="Editar producto">
+                          <span>
+                            <IconButton
+                              size="small"
+                              disabled={busy}
+                              aria-label={`Editar ${p.name}`}
+                              onClick={() => edit(p)}
+                            >
+                              <EditOutlined fontSize="small" />
+                            </IconButton>
+                          </span>
+                        </Tooltip>
+                        <Tooltip title={p.active ? 'Desactivar producto' : 'Activar producto'}>
+                          <span>
+                            <Switch
+                              size="small"
+                              disabled={busy}
+                              checked={p.active}
+                              inputProps={{
+                                'aria-label': `${p.active ? 'Desactivar' : 'Activar'} ${p.name}`,
+                              }}
+                              onChange={() => changeProduct(p)}
+                            />
+                          </span>
+                        </Tooltip>
+                        <Tooltip title="Eliminar producto">
+                          <span>
+                            <IconButton
+                              size="small"
+                              color="error"
+                              disabled={busy}
+                              aria-label={`Eliminar ${p.name}`}
+                              onClick={() => {
+                                setDeleting(p);
+                                setError('');
+                              }}
+                            >
+                              <DeleteOutline fontSize="small" />
+                            </IconButton>
+                          </span>
+                        </Tooltip>
+                      </div>
                     </td>
                   )}
                 </tr>
@@ -302,7 +420,9 @@ export default function ProductsPage({ admin }: { admin: boolean }) {
             </tbody>
           </table>
         </div>
-        {!resource.loading && !filtered.length && <Empty>No hay productos que coincidan.</Empty>}
+        {!resource.loading && !resource.error && !filtered.length && (
+          <Empty>No hay productos que coincidan.</Empty>
+        )}
       </section>
       <Dialog
         open={!!editing}
@@ -359,7 +479,13 @@ export default function ProductsPage({ admin }: { admin: boolean }) {
                 />
                 <FormControlLabel
                   control={<Switch name="active" defaultChecked={editing.active} />}
-                  label="Disponible para vender y visible en la web"
+                  label="Disponible para vender"
+                />
+                <FormControlLabel
+                  control={
+                    <Switch name="webVisible" defaultChecked={editing.webVisible !== false} />
+                  }
+                  label="Visible en la web"
                 />
                 <FormControlLabel
                   control={<Switch name="featured" defaultChecked={editing.featured} />}

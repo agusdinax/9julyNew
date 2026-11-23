@@ -1,0 +1,184 @@
+.team-page {
+  width: 100%;
+  max-width: 1280px;
+  margin-inline: auto;
+}
+.team-page .team-directory {
+  padding: 28px;
+  border: 1px solid #e9e2e6;
+  border-radius: 22px;
+  background: #fff;
+  box-shadow: 0 6px 28px #3b102b06;
+}
+.team-directory-heading,
+.team-heading-label,
+.team-counts,
+.team-results {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.team-directory-heading {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 24px;
+}
+.team-heading-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 48px;
+  height: 48px;
+  border-radius: 15px;
+  background: #f7eaf0;
+  color: #8b013f;
+}
+.team-directory-heading h2 {
+  font-size: 21px;
+  margin: 0;
+  letter-spacing: -0.4px;
+}
+.team-directory-heading p {
+  margin: 5px 0 0;
+  color: #776a72;
+  font-size: 14px;
+}
+.team-counts {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.team-filters {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) minmax(150px, 0.45fr) minmax(150px, 0.4fr);
+  gap: 12px;
+  padding: 18px;
+  border-radius: 14px;
+  background: #f8f5f7;
+}
+.team-filters .MuiTextField-root {
+  min-width: 0;
+  background: #fff;
+}
+.team-results {
+  justify-content: space-between;
+  min-height: 50px;
+  color: #776a72;
+  font-size: 13px;
+}
+.team-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 16px;
+}
+.team-person {
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid #eee8ec;
+  border-radius: 16px;
+  background: #fff;
+}
+.team-person:focus-within,
+.team-person:hover {
+  border-color: #cfb6c3;
+}
+.team-person.is-inactive {
+  background: #f8f7f8;
+}
+.team-person-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.team-avatar {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  border-radius: 13px;
+  background: #f7eaf0;
+  color: #8b013f;
+  font-size: 14px;
+  font-weight: 700;
+}
+.team-person-name {
+  flex: 1;
+  min-width: 100px;
+  overflow-wrap: anywhere;
+}
+.team-person-name h3 {
+  font-size: 16px;
+  margin: 0 0 4px;
+}
+.team-person-name span {
+  color: #776a72;
+  font-size: 12px;
+}
+.team-person-details {
+  display: grid;
+  gap: 12px;
+  margin: 20px 0;
+}
+.team-person-details > div {
+  display: grid;
+  grid-template-columns: 45px minmax(0, 1fr);
+  gap: 10px;
+  font-size: 13px;
+}
+.team-person-details dt {
+  color: #776a72;
+}
+.team-person-details dd {
+  margin: 0;
+  color: #382b34;
+  overflow-wrap: anywhere;
+}
+.team-person-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  border-top: 1px solid #f0ebee;
+  padding-top: 12px;
+}
+.team-person-actions .MuiButton-root {
+  font-size: 12px;
+  min-height: 36px;
+}
+.team-empty {
+  text-align: center;
+  padding: 40px 16px;
+  color: #776a72;
+}
+.team-empty > svg {
+  font-size: 36px;
+  color: #b79aa9;
+}
+.team-empty h3 {
+  color: #382b34;
+  margin: 12px 0 8px;
+}
+.team-empty p {
+  font-size: 14px;
+}
+@media (max-width: 800px) {
+  .team-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .team-search {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 600px) {
+  .team-page .team-directory {
+    padding: 20px 14px;
+    border-radius: 18px;
+  }
+  .team-filters {
+    padding: 14px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .team-person {
+    padding: 16px;
+  }
+}

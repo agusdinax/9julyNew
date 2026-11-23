@@ -1,3 +1,4 @@
+import { useTimedNotice } from './useTimedNotice';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Alert, Button, Chip, IconButton } from '@mui/material';
@@ -13,6 +14,7 @@ import {
   type CashState,
   type Order,
 } from '@9julio/ui';
+import TodayMenuSummary from './TodayMenuSummary';
 import OrderBoard from './OrderBoard';
 import ExpenseDialog from './ExpenseDialog';
 export default function Dashboard({ user }: { user: User }) {
@@ -23,7 +25,7 @@ export default function Dashboard({ user }: { user: User }) {
     () => localStorage.getItem('dashboard.showOrders') !== 'false',
   );
   const [expenseOpen, setExpenseOpen] = useState(false);
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useTimedNotice<string>('');
   async function refresh() {
     await Promise.all([cash.reload(), orders.reload()]);
   }
@@ -59,6 +61,7 @@ export default function Dashboard({ user }: { user: User }) {
           </div>
         }
       />
+      <TodayMenuSummary />
       <section className="dashboard-orders">
         <div className="surface-heading">
           <div>

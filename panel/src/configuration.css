@@ -1,0 +1,223 @@
+.configuration-page {
+  width: 100%;
+  min-width: 0;
+}
+.configuration-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  align-items: start;
+  gap: 24px;
+}
+.configuration-page .configuration-card {
+  min-width: 0;
+  padding: 24px;
+  border: 1px solid #e9e2e6;
+  border-radius: 16px;
+  background: #fff;
+  overflow: hidden;
+}
+.configuration-card-heading {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  padding-bottom: 20px;
+  border-bottom: 1px solid #f0ebee;
+  margin-bottom: 20px;
+}
+.configuration-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: #f7eaf0;
+  color: #8b013f;
+  margin-bottom: 16px;
+}
+.configuration-icon-green {
+  background: #eaf4ef;
+  color: #35624f;
+}
+.configuration-page .configuration-card-heading h2 {
+  margin: 0;
+  font-size: 20px;
+  letter-spacing: -0.5px;
+}
+.configuration-card-heading p {
+  color: #71636b;
+  font-size: 14px;
+  line-height: 1.6;
+  margin: 8px 0 14px;
+  max-width: 720px;
+}
+.configuration-count {
+  padding: 5px 12px;
+  border-radius: 20px;
+  background: #f6f3f5;
+  color: #685460;
+  font-size: 12px;
+  font-weight: 600;
+}
+.configuration-list {
+  display: grid;
+  gap: 9px;
+}
+.configuration-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 64px;
+  padding: 12px 14px;
+  border: 1px solid #eee8ec;
+  border-radius: 10px;
+  background: #fff;
+  transition:
+    border-color 160ms,
+    background 160ms;
+}
+.configuration-row:hover,
+.configuration-row:focus-within {
+  background: #fcf9fb;
+  border-color: #cfb6c3;
+}
+.configuration-row.is-inactive {
+  background: #f7f7f8;
+}
+.configuration-item-name {
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+}
+.configuration-item-name strong {
+  color: #382b34;
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.configuration-item-name > span {
+  font-size: 12px;
+  line-height: 1.4;
+  color: #43715d;
+}
+.is-inactive .configuration-item-name > span {
+  color: #746c71;
+}
+.configuration-item-actions {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 2px;
+}
+.configuration-row > .MuiSwitch-root {
+  flex-shrink: 0;
+}
+.configuration-page .configuration-add-form {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 22px;
+  padding: 18px 14px;
+  border-radius: 14px;
+  background: #f8f5f7;
+}
+.configuration-add-form .MuiTextField-root {
+  flex: 1 1 170px;
+  min-width: 0;
+  background: #fff;
+}
+.configuration-add-form .MuiButton-root {
+  min-height: 40px;
+  border-radius: 9px;
+  box-shadow: none;
+}
+.configuration-footnote {
+  text-align: left;
+  font-size: 12px;
+  line-height: 1.65;
+  color: #776a72;
+  margin: 16px 8px 0;
+}
+.configuration-card > .MuiAlert-root {
+  margin-block: 14px;
+}
+@media (max-width: 1100px) {
+  .configuration-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 600px) {
+  .configuration-page .configuration-card {
+    padding: 20px 16px;
+    border-radius: 18px;
+  }
+  .configuration-row {
+    padding: 12px 10px;
+    gap: 6px;
+  }
+  .configuration-page .configuration-add-form > .MuiButton-root {
+    width: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .configuration-row {
+    transition: none;
+  }
+}
+
+.configuration-item-detail {
+  font-size: 12px;
+  line-height: 1.5;
+  color: #776a72;
+  overflow-wrap: anywhere;
+}
+.configuration-locked {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  color: #88747f;
+}
+.configuration-role-form .configuration-permissions {
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 1px solid #eee8ec;
+  border-radius: 14px;
+  background: #fcf9fb;
+  min-width: 0;
+}
+.configuration-permissions legend {
+  color: #685460;
+  font-size: 13px;
+  font-weight: 600;
+  padding-inline: 6px;
+}
+.configuration-permissions .MuiFormControlLabel-root {
+  margin: 0;
+}
+.discount-scope {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 16px;
+  border: 1px solid #e9e2e6;
+  border-radius: 10px;
+}
+.discount-scope p {
+  margin: 0;
+}
+.discount-scope legend {
+  padding-inline: 6px;
+  font-weight: 600;
+}
+@media (max-width: 600px) {
+  .configuration-row {
+    flex-wrap: wrap;
+  }
+  .configuration-item-actions {
+    margin-left: auto;
+  }
+}

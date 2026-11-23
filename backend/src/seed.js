@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import { readConfig } from './config.js';
+import { usernameSchema, emailSchema, passwordSchema } from './user-input.js';
 import { User, Product, Settings, initModels } from './models.js';
 export const sampleProducts = [
   {
@@ -52,20 +53,16 @@ export const sampleProducts = [
     featured: false,
   },
 ];
-export async function seed({ email, password, name = 'Administración' }) {
-  if (
-    !email ||
-    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
-    !password ||
-    password.length < 12 ||
-    Buffer.byteLength(password) > 72
-  )
-    throw new Error('ADMIN_EMAIL válido y ADMIN_PASSWORD de 12 a 72 bytes obligatorios');
+export async function seed({ email, password, username = 'admin', name = 'Administración' }) {
+  username = usernameSchema.parse(username);
+  email = emailSchema.parse(email);
+  password = passwordSchema.parse(password);
   await initModels();
   if (!(await User.exists({ role: 'ADMIN' })))
     await User.create({
       name,
-      email: email.toLowerCase(),
+      email,
+      username,
       passwordHash: await bcrypt.hash(password, 12),
       role: 'ADMIN',
     });
@@ -88,7 +85,11 @@ if (process.argv[1]?.replaceAll('\\', '/').endsWith('/src/seed.js')) {
   const config = readConfig();
   try {
     await mongoose.connect(config.mongoUri);
-    await seed({ email: process.env.ADMIN_EMAIL, password: process.env.ADMIN_PASSWORD });
+    await seed({
+      email: process.env.ADMIN_EMAIL,
+      password: process.env.ADMIN_PASSWORD,
+      username: process.env.ADMIN_USERNAME,
+    });
     console.log('Inicialización completa. Los precios cargados son ejemplos.');
   } finally {
     await mongoose.disconnect();

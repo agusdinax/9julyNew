@@ -19,7 +19,11 @@ export function publicRoutes() {
   router.get('/products/:id/images/:imageId', serveImage(true));
   router.get('/catalog', async (req, res) =>
     res.json({
-      products: await Product.find({ active: true, deleted: { $ne: true } })
+      products: await Product.find({
+        active: true,
+        webVisible: { $ne: false },
+        deleted: { $ne: true },
+      })
         .select('-deleted')
         .sort({ category: 1, name: 1 })
         .limit(1000),
@@ -40,7 +44,7 @@ export function publicRoutes() {
       .object({ ...contact, note: text(500), items: itemsSchema })
       .strict()
       .parse(req.body);
-    const items = await priceItems(input.items);
+    const items = await priceItems(input.items, null, { publicAccess: true });
     const order = await Order.create({ ...input, items, totalCents: totalOf(items) });
     res.status(201).json({ _id: order._id, totalCents: order.totalCents, status: order.status });
   });
