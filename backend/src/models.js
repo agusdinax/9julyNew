@@ -223,6 +223,7 @@ const productionSchema = new Schema(
     product: String,
     description: String,
     quantity: Number,
+    unit: { type: String, enum: ['unidad', 'docena', 'kg'], default: 'unidad' },
     status: {
       type: String,
       enum: ['PENDING', 'CONFIRMED', 'READY', 'COMPLETED', 'CANCELLED'],

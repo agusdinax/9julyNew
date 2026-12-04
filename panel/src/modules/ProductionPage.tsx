@@ -1,10 +1,15 @@
 import { useState } from 'react';
+import ProductionProductFields from './ProductionProductFields';
 import Refresh from '@mui/icons-material/Refresh';
 import Add from '@mui/icons-material/Add';
 import CheckCircleOutline from '@mui/icons-material/CheckCircleOutline';
 import EditOutlined from '@mui/icons-material/EditOutlined';
 import PrintOutlined from '@mui/icons-material/PrintOutlined';
-import { printProductionTicket, ticketStatus } from './productionTicket';
+import {
+  printProductionOrderTicket,
+  printProductionTicket,
+  ticketStatus,
+} from './productionTicket';
 import {
   Alert,
   Button,
@@ -41,6 +46,7 @@ type ProductionOrder = {
   product: string;
   description: string;
   quantity: number;
+  unit?: 'unidad' | 'docena' | 'kg';
   status: string;
   sourceRole: User['role'];
   createdAt: string;
@@ -74,23 +80,16 @@ const labels: Record<string, string> = {
   CANCELLED: 'Retirado de la lista',
   EDITED: 'Editado',
 };
-const examples: Record<Sector, string> = {
-  CUADRA: 'Bizcochos dulces, bizcochos salados, fugazzas…',
-  SANDWICHERIA: 'Sándwiches de miga, triples, especiales…',
-  COCINA: 'Menú del día, comida, sándwiches, tartas…',
-  PASTELERIA: 'Masas finas, tortas decoradas, tortas comunes…',
-};
 export default function ProductionPage({ user }: { user: User }) {
   const zones = allowedZones(user).filter((zone): zone is Sector => zone in sectorLabels);
   const restricted = zones.length === 1;
   const [sector, setSector] = useState<Sector | ''>(restricted ? zones[0] : '');
   const [formSector, setFormSector] = useState<Sector>(zones[0] || 'CUADRA');
-  const [scheduledDate, setScheduledDate] = useState('');
   const summary = useResource<Summary>('/production-orders/summary');
   const [view, setView] = useState('active');
   const [page, setPage] = useState(1);
   const resource = useResource<ProductionOrder[]>(
-    `/production-orders?${sector ? `sector=${sector}&` : ''}view=${view}&page=${page}${scheduledDate ? `&scheduledDate=${scheduledDate}` : ''}`,
+    `/production-orders?${sector ? `sector=${sector}&` : ''}view=${view}&page=${page}`,
   );
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<ProductionOrder | null>(null);
@@ -169,7 +168,7 @@ export default function ProductionPage({ user }: { user: User }) {
       <PageTitle
         eyebrow="PRODUCCIÓN"
         title={sector ? `Pedidos de ${sectorLabels[sector]}` : 'Pedidos de todos los sectores'}
-        description="Todos los pedidos por resolver, sus estados y su historial."
+        description="Consultá todos los pedidos activos y el historial de cada sector, sin límite de fecha."
         action={
           <div className="production-header-actions">
             <Tooltip title="Actualizar pedidos">
@@ -278,36 +277,6 @@ export default function ProductionPage({ user }: { user: User }) {
               ))}
           </TextField>
         )}
-        <TextField
-          type="date"
-          label="Filtrar por fecha"
-          value={scheduledDate}
-          InputLabelProps={{ shrink: true }}
-          onChange={(e) => {
-            setScheduledDate(e.target.value);
-            setPage(1);
-          }}
-        />
-        <Button
-          variant="outlined"
-          onClick={() => {
-            setScheduledDate(summary.data?.date || today());
-            setView('active');
-            setPage(1);
-          }}
-        >
-          Hoy
-        </Button>
-        {scheduledDate && (
-          <Button
-            onClick={() => {
-              setScheduledDate('');
-              setPage(1);
-            }}
-          >
-            Todas las fechas
-          </Button>
-        )}
       </div>
       <Tabs
         value={view}
@@ -338,7 +307,10 @@ export default function ProductionPage({ user }: { user: User }) {
               </strong>
             </div>
             <h3 className="production-product">
-              <span className="production-quantity">{order.quantity} ×</span> {order.product}
+              <span className="production-quantity">
+                {order.quantity.toLocaleString('es-AR')} {order.unit || 'unidad'} ×
+              </span>{' '}
+              {order.product}
             </h3>
             {order.customerName && (
               <div className="production-customer">
@@ -351,6 +323,24 @@ export default function ProductionPage({ user }: { user: User }) {
               <time>{dateTime(order.createdAt)}</time>
             </div>
             <p className="production-description">{order.description}</p>
+            <div className="production-actions">
+              <Button
+                variant="outlined"
+                startIcon={<PrintOutlined />}
+                aria-label={`Imprimir pedido de ${order.product}`}
+                disabled={busy}
+                onClick={() => {
+                  setError('');
+                  try {
+                    printProductionOrderTicket(sectorLabels[order.sector], order);
+                  } catch (e) {
+                    setError((e as Error).message);
+                  }
+                }}
+              >
+                Imprimir pedido
+              </Button>
+            </div>
             {view === 'active' && (
               <div className="production-actions">
                 <Button
@@ -455,32 +445,18 @@ export default function ProductionPage({ user }: { user: User }) {
               </TextField>
             )}
             <TextField
-              type="date"
-              label="Fecha programada"
-              name="scheduledDate"
-              defaultValue={
-                editing
-                  ? editing.scheduledDate || ''
-                  : scheduledDate || summary.data?.date || today()
-              }
-              InputLabelProps={{ shrink: true }}
-              helperText="Elegí el día de preparación o entrega. Podés cambiarlo mientras el pedido esté activo."
-            />
-            <TextField
-              label="Nombre del cliente"
+              label="Nombre del cliente (opcional)"
               name="customerName"
               defaultValue={editing?.customerName || ''}
-              required={formSector === 'COCINA'}
-              inputProps={{ minLength: formSector === 'COCINA' ? 2 : undefined, maxLength: 100 }}
+              inputProps={{ maxLength: 100 }}
             />
-            <TextField
-              label="Producto o menú"
-              name="product"
-              defaultValue={editing?.product || ''}
-              helperText={examples[formSector]}
-              required
-              inputProps={{ minLength: 2, maxLength: 150 }}
-            />
+            {open && (
+              <ProductionProductFields
+                initialDate={editing ? editing.scheduledDate || '' : summary.data?.date || today()}
+                initialProduct={editing?.product}
+                initialUnit={editing?.unit}
+              />
+            )}
             <TextField
               label="Cantidad"
               name="quantity"
@@ -496,7 +472,7 @@ export default function ProductionPage({ user }: { user: User }) {
               multiline
               minRows={3}
               inputProps={{ maxLength: 2000 }}
-              helperText="Indicá variedades, unidades (docenas, kilos), decoración o detalles de preparación."
+              helperText="Indicá variedades, decoración o detalles de preparación."
             />
             {error && <Alert severity="error">{error}</Alert>}
           </DialogContent>
@@ -533,7 +509,8 @@ export default function ProductionPage({ user }: { user: User }) {
                   }}
                 >
                   <strong>
-                    {order.quantity.toLocaleString('es-AR')} × {order.product}
+                    {order.quantity.toLocaleString('es-AR')} {order.unit || 'unidad'} ×{' '}
+                    {order.product}
                   </strong>
                   <div>{ticketStatus[order.status]}</div>
                   {order.customerName && <div>Cliente: {order.customerName}</div>}

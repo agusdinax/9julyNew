@@ -15,7 +15,8 @@ import { catalogRoutes } from './modules/catalog.js';
 import { publicRoutes, orderRoutes } from './modules/orders.js';
 import { cashRoutes } from './modules/cash.js';
 import { financeRoutes } from './modules/finance.js';
-import { HttpError } from './lib.js';
+import { HttpError, rateLimitError } from './lib.js';
+import { apiDocsRoutes } from './api-docs.js';
 import { productionRoutes } from './modules/production.js';
 import { supplierRoutes } from './modules/suppliers.js';
 import { menuRoutes, publicMenuRoutes } from './modules/menus.js';
@@ -28,7 +29,11 @@ export function createApp(config) {
     next();
   });
   app.use(
-    helmet(),
+    helmet({
+      contentSecurityPolicy: {
+        directives: { upgradeInsecureRequests: config.production ? [] : null },
+      },
+    }),
     cors({ origin: config.origins, credentials: true }),
     express.json({
       limit: '64kb',
@@ -48,7 +53,7 @@ export function createApp(config) {
       limit: 240,
       standardHeaders: 'draft-8',
       legacyHeaders: false,
-      message: { message: 'Demasiadas solicitudes' },
+      handler: rateLimitError('Demasiadas solicitudes'),
     }),
   );
   app.use('/api', (req, res, next) => {
@@ -60,6 +65,7 @@ export function createApp(config) {
       throw new HttpError(403, 'Origen no permitido');
     next();
   });
+  app.use('/api', apiDocsRoutes());
   app.get('/api/health', (req, res) => {
     const ready = mongoose.connection.readyState === 1;
     res.status(ready ? 200 : 503).json({ status: ready ? 'ok' : 'unavailable' });
@@ -107,6 +113,7 @@ export function createApp(config) {
     res.status(404).json({ message: 'Ruta inexistente', requestId: req.requestId }),
   );
   app.use((err, req, res, next) => {
+    if (res.headersSent) return next(err);
     let status = err.status || 500;
     let message = status < 500 ? err.message : 'No se pudo completar la operación';
     if (err instanceof ZodError) {
@@ -120,6 +127,10 @@ export function createApp(config) {
     if (err.type === 'entity.parse.failed') {
       status = 400;
       message = 'JSON inválido';
+    }
+    if (err.type === 'entity.too.large') {
+      status = 413;
+      message = 'El cuerpo de la solicitud supera el tamaño permitido';
     }
     if (status >= 500)
       console.error(JSON.stringify({ requestId: req.requestId, type: err.name, code: err.code }));

@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import mongoose from 'mongoose';
 import { z } from 'zod';
-import { ProductionOrder } from '../models.js';
+import { ProductionOrder, Product, WeeklyMenu } from '../models.js';
+import { weekOf } from './menus.js';
 import { sectors, userZones } from '../permissions.js';
 import { text, id, HttpError, audit } from '../lib.js';
 
@@ -16,16 +17,13 @@ const inputSchema = z
   .object({
     sector: z.enum(sectors),
     customerName: text(100),
-    product: text(150).min(2),
+    product: text(650).min(2),
     description: text(2000),
     quantity: z.number().finite().positive().max(10000),
+    unit: z.enum(['unidad', 'docena', 'kg']).optional(),
     scheduledDate: dateSchema.nullable().optional(),
   })
-  .strict()
-  .refine((o) => o.sector !== 'COCINA' || o.customerName.length >= 2, {
-    message: 'Ingresá el nombre del cliente para Cocina',
-    path: ['customerName'],
-  });
+  .strict();
 const transitions = {
   PENDING: ['CONFIRMED', 'READY', 'CANCELLED'],
   CONFIRMED: ['READY', 'CANCELLED'],
@@ -48,6 +46,61 @@ export function productionRoutes(config) {
       month: '2-digit',
       day: '2-digit',
     }).format(new Date());
+  router.get('/production-orders/options', async (req, res) => {
+    const { date = today() } = z.object({ date: dateSchema.optional() }).strict().parse(req.query);
+    const [products, menu] = await Promise.all([
+      Product.find({ active: true, deleted: { $ne: true } })
+        .select('name category unit')
+        .sort({ name: 1 })
+        .lean(),
+      WeeklyMenu.findOne({ weekStart: weekOf(date) }).lean(),
+    ]);
+    const day = menu?.days.find((day) => day.date === date);
+    res.json({
+      date,
+      menu: menu
+        ? {
+            weekStart: menu.weekStart,
+            days: menu.days.map(({ date, closed, closedLabel, sandwiches, caloric, light }) => ({
+              date,
+              closed,
+              closedLabel,
+              sandwiches,
+              caloric,
+              light,
+            })),
+            vegetarian: menu.vegetarian,
+            salads: menu.salads,
+            notes: menu.notes,
+          }
+        : null,
+      options: [
+        ...products.map((product) => ({
+          id: String(product._id),
+          name: product.name,
+          category: product.category,
+          unit: product.unit,
+          source: 'product',
+        })),
+        ...(!day || day.closed
+          ? []
+          : [
+              ['caloric', 'Menú calórico', day.caloric],
+              ['light', 'Menú light', day.light],
+              ['sandwiches', 'Sándwiches', day.sandwiches],
+              ['vegetarian', 'Opciones vegetarianas', menu.vegetarian],
+              ['salads', 'Ensaladas', menu.salads],
+            ]
+              .filter(([, , detail]) => detail?.trim())
+              .map(([kind, label, detail]) => ({
+                id: `${date}-${kind}`,
+                name: `${label}: ${detail}`,
+                unit: 'unidad',
+                source: 'menu',
+              }))),
+      ],
+    });
+  });
   router.get('/production-orders/summary', async (req, res) => {
     const date = today();
     const active = { $in: ['$status', ['PENDING', 'CONFIRMED', 'READY']] };

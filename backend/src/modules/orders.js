@@ -3,7 +3,16 @@ import mongoose from 'mongoose';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { Product, Settings, Order, Inquiry } from '../models.js';
-import { text, itemsSchema, id, priceItems, totalOf, HttpError, audit } from '../lib.js';
+import {
+  text,
+  itemsSchema,
+  id,
+  priceItems,
+  totalOf,
+  HttpError,
+  audit,
+  rateLimitError,
+} from '../lib.js';
 import { adminOnly } from './auth.js';
 import { pendingTodayFilter } from '../permissions.js';
 import { serveImage } from './product-images.js';
@@ -36,7 +45,7 @@ export function publicRoutes() {
       limit: 30,
       standardHeaders: 'draft-8',
       legacyHeaders: false,
-      message: { message: 'Alcanzaste el límite de solicitudes. Probá más tarde.' },
+      handler: rateLimitError('Alcanzaste el límite de solicitudes. Probá más tarde.'),
     }),
   );
   router.post('/orders', async (req, res) => {

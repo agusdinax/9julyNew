@@ -1,5 +1,7 @@
 # Contrato v1
 
+Swagger interactivo: `/api/docs/`. Contrato OpenAPI: `/api/openapi.json`. Ver [acceso, autenticación y errores](SWAGGER.md).
+
 
 
 ## Menú del día

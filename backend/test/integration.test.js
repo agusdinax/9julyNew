@@ -1026,19 +1026,14 @@ test('sector profiles manage only their own production orders and retain history
     }
     const input = {
       sector: role,
-      customerName: role === 'COCINA' ? 'Ana Pérez' : '',
+      customerName: '',
       product: 'Pedido especial',
       description: 'Indicaciones de preparación',
       quantity: 2,
     };
-    if (role === 'COCINA')
-      assert.equal(
-        (await mutation(agent, 'post', '/production-orders', { ...input, customerName: '' }, token))
-          .status,
-        400,
-      );
     const created = await mutation(cashier, 'post', '/production-orders', input, cashierCsrf);
     assert.equal(created.status, 201);
+    assert.equal(created.body.customerName, '');
     const orderId = created.body._id;
     assert.equal(created.body.sourceRole, 'MOSTRADOR');
     const other = roles.find((r) => r !== role);
@@ -1146,6 +1141,144 @@ test('sector profiles manage only their own production orders and retain history
       (await agent.get('/api/production-orders')).body.some((o) => o._id === own.body._id),
       false,
     );
+  }
+});
+
+test('production options expose active products and the scheduled menu to sector users', async () => {
+  const { WeeklyMenu } = await import('../src/models.js');
+  const { emptyMenu } = await import('../src/modules/menus.js');
+  const isolated = createApp(config);
+  const agent = request.agent(isolated);
+  const login = await mutation(
+    agent,
+    'post',
+    '/auth/login',
+    {
+      email: 'cuadra@test.com',
+      password: 'Test-password-123456',
+    },
+    '',
+  );
+  assert.equal(login.status, 200);
+  assert.equal((await agent.get('/api/products')).status, 403);
+  const menu = emptyMenu('2035-01-01');
+  menu.days[0].caloric = 'Pollo con papas';
+  menu.days[0].light = 'Ensalada con pollo';
+  menu.days[0].sandwiches = 'Jamón y queso';
+  menu.vegetarian = 'Tarta de verduras';
+  menu.salads = 'Ensalada mixta';
+  menu.notes = 'Consultar ingredientes';
+  menu.days[1].closed = true;
+  menu.days[1].caloric = 'No debe ofrecerse';
+  const savedMenu = await WeeklyMenu.create(menu);
+  const rows = await Product.create([
+    {
+      name: 'Bizcochos por kilo',
+      category: 'Panadería',
+      unit: 'kg',
+      priceCents: 5000,
+      active: true,
+      webVisible: false,
+    },
+    { name: 'Producto inactivo', unit: 'unidad', active: false },
+    { name: 'Producto eliminado', unit: 'unidad', active: true, deleted: true },
+  ]);
+  try {
+    const response = await agent.get('/api/production-orders/options?date=2035-01-01');
+    assert.equal(response.status, 200);
+    assert.equal(response.body.date, '2035-01-01');
+    const product = response.body.options.find((o) => o.id === String(rows[0]._id));
+    assert.equal(product.unit, 'kg');
+    assert.ok(response.body.options.every((option) => !('priceCents' in option)));
+    assert.equal(response.body.menu.notes, 'Consultar ingredientes');
+    assert.equal(response.body.menu.days.length, 6);
+    assert.equal(response.body.menu.days[1].closed, true);
+    assert.equal(response.body.menu.vegetarian, menu.vegetarian);
+    assert.equal(response.body.menu.salads, menu.salads);
+    for (const row of rows.slice(1))
+      assert.ok(!response.body.options.some((o) => o.id === String(row._id)));
+    assert.deepEqual(
+      response.body.options.filter((o) => o.source === 'menu').map((o) => o.name),
+      [
+        'Menú calórico: Pollo con papas',
+        'Menú light: Ensalada con pollo',
+        'Sándwiches: Jamón y queso',
+        'Opciones vegetarianas: Tarta de verduras',
+        'Ensaladas: Ensalada mixta',
+      ],
+    );
+    for (const date of ['2035-01-02', '2035-01-07', '2035-01-08']) {
+      const result = await agent.get(`/api/production-orders/options?date=${date}`);
+      assert.equal(result.status, 200);
+      assert.ok(!result.body.options.some((o) => o.source === 'menu'));
+    }
+    assert.equal((await agent.get('/api/production-orders/options?date=2035-02-30')).status, 400);
+    assert.equal((await request(isolated).get('/api/production-orders/options')).status, 401);
+    const chosen = response.body.options.find((o) => o.source === 'menu');
+    const order = await mutation(
+      agent,
+      'post',
+      '/production-orders',
+      {
+        sector: 'CUADRA',
+        customerName: '',
+        product: chosen.name,
+        unit: chosen.unit,
+        quantity: 2,
+        description: '',
+        scheduledDate: response.body.date,
+      },
+      login.body.csrfToken,
+    );
+    assert.equal(order.status, 201);
+    assert.equal(order.body.product, chosen.name);
+  } finally {
+    await WeeklyMenu.deleteOne({ _id: savedMenu._id });
+    await Product.deleteMany({ _id: { $in: rows.map((row) => row._id) } });
+  }
+});
+
+test('production units persist through edits and history and validate supported values', async () => {
+  const admin = request.agent(createApp(config));
+  const login = await mutation(
+    admin,
+    'post',
+    '/auth/login',
+    { email: 'admin@test.com', password: 'Test-password-123456' },
+    '',
+  );
+  assert.equal(login.status, 200);
+  const mutate = (method, path, body) => mutation(admin, method, path, body, login.body.csrfToken);
+  const input = {
+    sector: 'CUADRA',
+    customerName: '',
+    product: 'Bizcochos',
+    description: '',
+    quantity: 1.5,
+  };
+  const legacy = await mutate('post', '/production-orders', input);
+  assert.equal(legacy.status, 201);
+  assert.equal(legacy.body.unit, 'unidad');
+  for (const unit of ['unidad', 'docena', 'kg']) {
+    const created = await mutate('post', '/production-orders', { ...input, unit });
+    assert.equal(created.status, 201);
+    assert.equal(created.body.unit, unit);
+    const path = `/production-orders/${created.body._id}`;
+    const edited = await mutate('patch', path, { ...input, quantity: 2.5 });
+    assert.equal(edited.status, 200);
+    assert.equal(edited.body.unit, unit);
+    assert.equal(edited.body.quantity, 2.5);
+    const changed = await mutate('patch', path, { ...input, unit: 'kg' });
+    assert.equal(changed.status, 200);
+    assert.equal(changed.body.unit, 'kg');
+    const invalid = await mutate('patch', path, { ...input, unit: 'invalid' });
+    assert.equal(invalid.status, 400);
+    assert.equal((await mutate('patch', `${path}/status`, { status: 'CANCELLED' })).status, 200);
+    const history = await admin.get('/api/production-orders?sector=CUADRA&view=history');
+    assert.equal(history.body.find((order) => order._id === created.body._id).unit, 'kg');
+  }
+  for (const unit of ['', 'litro', null]) {
+    assert.equal((await mutate('post', '/production-orders', { ...input, unit })).status, 400);
   }
 });
 

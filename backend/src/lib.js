@@ -6,6 +6,8 @@ export class HttpError extends Error {
     this.status = status;
   }
 }
+export const rateLimitError = (message) => (req, res) =>
+  res.status(429).json({ message, requestId: req.requestId });
 export const id = z.string().regex(/^[a-f\d]{24}$/i, 'Identificador inválido');
 export const cents = z.number().int().min(0).max(100_000_000);
 export const text = (max = 200) => z.string().trim().max(max);

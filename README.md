@@ -121,14 +121,34 @@ Registrar gasto permite distinguir gasto diario, pago a proveedor u otro, con mo
 Administración puede crear cuentas de Cocina, Cuadra, Pastelería y Sandwichería desde Equipo.
 Estos perfiles solo acceden a «Pedidos por sector», con creación, edición, aceptación,
 marcado como listo, finalización y retiro de pedidos de su propio sector. Mostrador y
-Administración pueden operar los cuatro sectores. Cocina requiere nombre del cliente;
+Administración pueden operar los cuatro sectores. El nombre del cliente es opcional en todos los sectores;
 todos los sectores admiten producto o menú, cantidad y descripción libre.
 Los pedidos finalizados o retirados permanecen en Historial, con sus movimientos y responsables.
+Cada pedido se puede imprimir individualmente desde su tarjeta, tanto en activos como
+en historial. El ticket incluye sector, identificación, fecha programada, producto,
+cantidad, unidad, estado, cliente (si se indicó) e indicaciones, sin precios.
+El listado se filtra por sector: Pedidos activos e Historial muestran todas las fechas,
+con paginación de 50 pedidos y sin filtro por día.
 Son pedidos de producción independientes de los pedidos web y no requieren cobro para finalizar.
 
 Contrato: GET /api/production-orders admite sector, view=active|history y page (50 por página).
 POST /api/production-orders y PATCH /api/production-orders/:id reciben sector,
-customerName, product, description y quantity. El sector no puede cambiarse al editar.
+customerName, product, description, quantity y unit (`unidad`, `docena` o `kg`).
+La unidad se elige al crear o editar y se muestra también en el historial y la impresión.
+Si se omite al crear, se usa `unidad`; al editar sin enviarla, se conserva la existente.
+Los pedidos anteriores sin unidad se muestran como `unidad`.
+El sector no puede cambiarse al editar.
+Al cargar un pedido, el buscador ofrece productos activos de Productos y precios
+(incluidos los no visibles en la web), sin precios y con unidad, y las opciones
+calórica, light, sándwiches, vegetarianas y ensaladas del menú guardado para la
+fecha programada (hoy si no se indica fecha). El campo manual se habilita al elegir «Otro producto».
+Los días sin servicio no ofrecen menú. «Otro producto» permite escribir un pedido
+personalizado sin agregarlo al catálogo. El nombre y la unidad elegidos quedan
+guardados en el pedido, aunque luego cambie el catálogo o menú semanal.
+GET /api/production-orders/options admite date (YYYY-MM-DD, opcional) y devuelve
+date, menu (detalle de la semana o null) y options con id, name, unit,
+source (product o menu), y category para productos. No devuelve precios.
+Está disponible para los perfiles con permiso de producción.
 PATCH /api/production-orders/:id/status recibe status: CONFIRMED, READY, COMPLETED o CANCELLED.
 Un pedido comienza PENDING; puede aceptarse o marcarse listo, y finalizarse desde READY.
 CANCELLED retira cualquier pedido activo. Los pedidos cerrados no se editan ni reabren.
@@ -181,3 +201,7 @@ En Tu equipo se puede crear una cuenta con alias y email opcional, o usar Editar
 Al confirmar el cierre se abre la impresión de un comprobante interno  fecha comercial, apertura y cierre con hora, responsable, total vendido, número de ventas, medios de pago, productos más vendidos y cantidades (por unidad de medida, incluyendo empates), gastos y arqueo completo. Las ventas libres suman al total pero no compiten como productos. El resumen corresponde a la caja que se cierra, incluso si el turno cruza medianoche; no acumula otros turnos del mismo día.
 
 Seleccionar papel, escala 100 % y desactivar encabezados y pies del navegador. Si se bloquea o cancela la impresión, usar Reimprimir ticket; el cierre ya quedó guardado. Administración puede reimprimir nuevos cierres desde el historial. El comprobante conserva los valores del momento del cierre, aunque luego se registren ajustes administrativos. Los cierres anteriores a esta función no tienen comprobante guardado.
+
+### Documentación interactiva de las APIs
+
+Swagger está disponible en http://localhost:5174/api/docs/ y el contrato OpenAPI en http://localhost:5174/api/openapi.json al iniciar el proyecto. Incluye endpoints, permisos, parámetros, respuestas y errores. Ver [uso de Swagger](docs/SWAGGER.md) para iniciar sesión y probar operaciones con CSRF.

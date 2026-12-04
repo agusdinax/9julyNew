@@ -6,7 +6,7 @@ import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { resolveUser } from '../access-roles.js';
 import { User } from '../models.js';
-import { HttpError } from '../lib.js';
+import { HttpError, rateLimitError } from '../lib.js';
 import { normalizeRole, userPermissions, userZones } from '../permissions.js';
 export const publicUser = (user) => ({
   _id: user._id,
@@ -65,7 +65,7 @@ export function authModule(config) {
       limit: 15,
       standardHeaders: 'draft-8',
       legacyHeaders: false,
-      message: { message: 'Demasiados intentos. Probá más tarde.' },
+      handler: rateLimitError('Demasiados intentos. Probá más tarde.'),
     }),
     async (req, res) => {
       const input = z

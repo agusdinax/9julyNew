@@ -14,6 +14,8 @@ import {
 } from '@mui/material';
 import Add from '@mui/icons-material/Add';
 import Refresh from '@mui/icons-material/Refresh';
+import Print from '@mui/icons-material/Print';
+import { printSupplierTicket, supplierGroups } from './supplierTicket';
 import {
   api,
   dateTime,
@@ -55,13 +57,49 @@ export default function SupplierOrdersPage({ user }: { user: User }) {
   const manager = ['ADMIN', 'MOSTRADOR'].includes(user.role) || !(user.role in roleLabels);
   const zones = allowedZones(user);
   const [sector, setSector] = useState<Role | ''>(zones.length === 1 ? zones[0] : '');
-  const [status, setStatus] = useState('OPEN');
+  const [status, setStatus] = useState('PENDING');
   const [priority, setPriority] = useState('');
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<SupplierOrder | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [ticketLoading, setTicketLoading] = useState(false);
+  const [ticket, setTicket] = useState<{
+    orders: SupplierOrder[];
+    date: string;
+    sector: string;
+  } | null>(null);
+  const [ticketError, setTicketError] = useState('');
+  async function prepareTicket() {
+    setTicketLoading(true);
+    setError('');
+    setTicketError('');
+    try {
+      const orders = new Map<string, SupplierOrder>();
+      let currentPage = 1;
+      let total = 0;
+      do {
+        const result = await api<{ items: SupplierOrder[]; total: number }>(
+          `/supplier-orders?status=PENDING&page=${currentPage}${sector ? `&sector=${sector}` : ''}`,
+        );
+        total = result.total;
+        for (const order of result.items) orders.set(order._id, order);
+        currentPage++;
+      } while ((currentPage - 1) * 50 < total);
+      setTicket({
+        orders: [...orders.values()],
+        date: new Date().toLocaleDateString('es-AR', {
+          timeZone: 'America/Argentina/Buenos_Aires',
+        }),
+        sector: sector ? roleLabels[sector] : 'Todos los sectores habilitados',
+      });
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setTicketLoading(false);
+    }
+  }
   const summary = useResource<Summary>('/supplier-orders/summary');
   const resource = useResource<{ items: SupplierOrder[]; total: number }>(
     `/supplier-orders?status=${status}&page=${page}${sector ? `&sector=${sector}` : ''}${priority !== '' ? `&priority=${priority}` : ''}`,
@@ -172,51 +210,29 @@ export default function SupplierOrdersPage({ user }: { user: User }) {
             </article>
           </section>
           {manager && (
-            <section
-              className="surface table-scroll supplier-consolidated"
-              aria-label="Consolidado por sector"
-            >
-              <table>
-                <thead>
-                  <tr>
-                    <th>Sector</th>
-                    <th>Pendientes</th>
-                    <th>Activos</th>
-                    <th>Urgentes</th>
-                    <th>Realizados</th>
-                    <th>Listado</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {summary.data.sectors.map((row) => (
-                    <tr key={row.sector}>
-                      <td>
-                        <strong>{roleLabels[row.sector]}</strong>
-                      </td>
-                      <td>{row.pending}</td>
-                      <td>{row.active}</td>
-                      <td>
-                        <strong className={row.urgent ? 'supplier-urgent-text' : ''}>
-                          {row.urgent}
-                        </strong>
-                      </td>
-                      <td>{row.completed}</td>
-                      <td>
-                        <Button
-                          onClick={() => {
-                            setSector(row.sector);
-                            setStatus('OPEN');
-                            setPriority('');
-                            setPage(1);
-                          }}
-                        >
-                          Ver pedidos
-                        </Button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <section className="supplier-sectors" aria-label="Consolidado por sector">
+              {summary.data.sectors.map((row) => (
+                <button
+                  type="button"
+                  key={row.sector}
+                  className={`surface supplier-sector ${sector === row.sector ? 'is-selected' : ''}`}
+                  aria-pressed={sector === row.sector}
+                  onClick={() => {
+                    setSector(sector === row.sector ? '' : row.sector);
+                    setStatus('PENDING');
+                    setPriority('');
+                    setPage(1);
+                  }}
+                >
+                  <strong>{roleLabels[row.sector]}</strong>
+                  <span>
+                    <b>{row.pending}</b> por pedir · {row.active} en camino
+                  </span>
+                  <small className={row.urgent ? 'supplier-urgent-text' : ''}>
+                    {row.urgent ? `${row.urgent} urgentes` : 'Sin urgencias'}
+                  </small>
+                </button>
+              ))}
             </section>
           )}
           <p className="production-summary-note">
@@ -225,7 +241,25 @@ export default function SupplierOrdersPage({ user }: { user: User }) {
           </p>
         </>
       )}
-      <div className="production-filters">
+      <section className="surface supplier-daily">
+        <div>
+          <span className="supplier-eyebrow">LISTA DE COMPRAS</span>
+          <h2>Pedidos a realizar hoy</h2>
+          <p>
+            Todos los pendientes de {sector ? roleLabels[sector] : 'los sectores habilitados'},
+            incluidos los de días anteriores. El ticket incluye todas las prioridades y páginas.
+          </p>
+        </div>
+        <Button
+          variant="contained"
+          startIcon={<Print />}
+          disabled={ticketLoading || busy || zones.length === 0}
+          onClick={prepareTicket}
+        >
+          {ticketLoading ? 'Preparando…' : 'Ver ticket de hoy'}
+        </Button>
+      </section>
+      <div className="production-filters supplier-filters">
         {zones.length > 1 && (
           <TextField
             select
@@ -381,7 +415,7 @@ export default function SupplierOrdersPage({ user }: { user: User }) {
       {!resource.loading && !resource.error && !resource.data?.items.length && (
         <Empty>No hay pedidos con estos filtros.</Empty>
       )}
-      <div>
+      <div className="supplier-pagination">
         <Button disabled={page === 1 || resource.loading} onClick={() => setPage(page - 1)}>
           Anterior
         </Button>
@@ -393,6 +427,57 @@ export default function SupplierOrdersPage({ user }: { user: User }) {
           Siguiente
         </Button>
       </div>
+      <Dialog open={!!ticket} onClose={() => setTicket(null)} fullWidth maxWidth="sm">
+        <DialogTitle>Ticket de compras · {ticket?.date}</DialogTitle>
+        <DialogContent>
+          <p>
+            {ticket?.sector} · {ticket?.orders.length} solicitudes pendientes
+          </p>
+          <Alert severity="info">
+            Incluye pendientes de días anteriores. Imprimir no cambia su estado.
+          </Alert>
+          {ticket && !ticket.orders.length && (
+            <Empty>No hay compras pendientes para este sector.</Empty>
+          )}
+          {ticket &&
+            supplierGroups(ticket.orders).map(([supplier, orders]) => (
+              <section className="supplier-ticket-group" key={supplier}>
+                <h3>{supplier}</h3>
+                {orders.map((order) => (
+                  <article key={order._id}>
+                    <strong>
+                      {order.quantity.toLocaleString('es-AR')} {order.unit} · {order.product}
+                    </strong>
+                    <small>
+                      {roleLabels[order.sector]} · {priorities[order.priority]}
+                    </small>
+                    {order.description && <p>{order.description}</p>}
+                  </article>
+                ))}
+              </section>
+            ))}
+          {ticketError && <Alert severity="error">{ticketError}</Alert>}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setTicket(null)}>Cerrar</Button>
+          <Button
+            variant="contained"
+            startIcon={<Print />}
+            disabled={!ticket?.orders.length}
+            onClick={() => {
+              if (!ticket) return;
+              setTicketError('');
+              try {
+                printSupplierTicket(ticket.orders, ticket.date, ticket.sector);
+              } catch (e) {
+                setTicketError((e as Error).message);
+              }
+            }}
+          >
+            Imprimir ticket
+          </Button>
+        </DialogActions>
+      </Dialog>
       <Dialog open={open} onClose={() => !busy && setOpen(false)} fullWidth maxWidth="sm">
         <form onSubmit={save}>
           <DialogTitle>{editing ? 'Editar solicitud' : 'Agregar pedido a proveedor'}</DialogTitle>
